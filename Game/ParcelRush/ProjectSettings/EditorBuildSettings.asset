@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/ParcelPanic_Presentation.unity
+    guid: 1a26ec999e5741a3b5ba7249507ba92f
+  - enabled: 1
     path: Assets/Scenes/MainCity.unity
     guid: 21a4b119ae5a14f0b9fa31d2116548d7
   m_configObjects: {}

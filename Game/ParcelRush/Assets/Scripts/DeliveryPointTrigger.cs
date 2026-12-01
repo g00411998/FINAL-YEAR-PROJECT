@@ -15,8 +15,28 @@ public class DeliveryPointTrigger : MonoBehaviour
     private bool delivered = false;
     private bool timeUp = false;
 
+    public void ResetForOrder()
+    {
+        delivered = false;
+        timeUp = false;
+        timeRemaining = 120f;
+        if (deliveryCompleteGroup != null)
+        {
+            deliveryCompleteGroup.alpha = 0f;
+            deliveryCompleteGroup.gameObject.SetActive(false);
+        }
+    }
+
+    public void MarkDelivered()
+    {
+        delivered = true;
+    }
+
     private void Start()
     {
+        if (ParcelPanicPresentationRuntime.Instance != null)
+            return;
+
         if (timerText != null)
             timerText.text = "TIME 02:00";
 
@@ -35,6 +55,9 @@ public class DeliveryPointTrigger : MonoBehaviour
 
     private void Update()
     {
+        if (ParcelPanicPresentationRuntime.Instance != null)
+            return;
+
         if (timeRemaining <= 0f)
             return;
 
@@ -58,6 +81,14 @@ public class DeliveryPointTrigger : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        ParcelPanicPresentationRuntime runtime = ParcelPanicPresentationRuntime.Instance;
+        if (runtime != null)
+        {
+            runtime.TryDeliver(this, other);
+            return;
+        }
+
+
         if (delivered || timeUp || !other.CompareTag("Player") || !PickupPointTrigger.ParcelPickedUp)
             return;
 

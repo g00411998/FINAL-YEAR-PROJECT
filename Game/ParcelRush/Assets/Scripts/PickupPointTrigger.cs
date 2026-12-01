@@ -11,7 +11,8 @@ public class PickupPointTrigger : MonoBehaviour
 
     private void Start()
     {
-        ParcelPickedUp = false;
+        if (ParcelPanicPresentationRuntime.Instance == null)
+            ParcelPickedUp = false;
 
         if (parcelVisual != null)
             parcelVisual.SetActive(false);
@@ -19,18 +20,37 @@ public class PickupPointTrigger : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        ParcelPanicPresentationRuntime runtime = ParcelPanicPresentationRuntime.Instance;
+        if (runtime != null)
+        {
+            runtime.TryPickup(this, other);
+            return;
+        }
+
         if (pickedUp || !other.CompareTag("Player"))
             return;
 
-        pickedUp = true;
-        ParcelPickedUp = true;
-
-        if (parcelVisual != null)
-            parcelVisual.SetActive(true);
-
+        CollectParcel();
         if (currentJobText != null)
             currentJobText.text = "CURRENT JOB\nDeliver the parcel to the purple point";
+    }
 
+    public void ResetForOrder()
+    {
+        pickedUp = false;
+        ParcelPickedUp = false;
+        if (parcelVisual != null)
+            parcelVisual.SetActive(false);
+    }
+
+    public void CollectParcel()
+    {
+        if (pickedUp)
+            return;
+        pickedUp = true;
+        ParcelPickedUp = true;
+        if (parcelVisual != null)
+            parcelVisual.SetActive(true);
         gameObject.SetActive(false);
     }
 }

@@ -22,9 +22,18 @@ public class ThirdPersonCourierController : MonoBehaviour
     public float jumpHeight = 1.5f;
     public float gravity = -20f;
 
+    public bool IsMoving { get; private set; }
+    public float boostMultiplier = 1.35f;
+
     private CharacterController characterController;
     private float verticalVelocity;
     private float rotationVelocity;
+    private bool boostActive;
+
+    public void SetBoostActive(bool active)
+    {
+        boostActive = active;
+    }
 
     private void Awake()
     {
@@ -44,7 +53,7 @@ public class ThirdPersonCourierController : MonoBehaviour
         Vector3 inputDirection = new Vector3(horizontal, 0f, vertical).normalized;
         float currentSpeed = 0f;
 
-        if (inputDirection.sqrMagnitude > 0.01f)
+        if (IsMoving)
         {
             float cameraYaw = cameraTransform != null ? cameraTransform.eulerAngles.y : 0f;
             float targetAngle = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg + cameraYaw;
@@ -57,6 +66,8 @@ public class ThirdPersonCourierController : MonoBehaviour
 
             transform.rotation = Quaternion.Euler(0f, smoothAngle, 0f);
             float speed = Input.GetKey(KeyCode.LeftShift) ? sprintSpeed : walkSpeed;
+            if (boostActive)
+                speed *= boostMultiplier;
             Vector3 moveDirection = Quaternion.Euler(0f, targetAngle, 0f) * Vector3.forward;
             characterController.Move(moveDirection.normalized * speed * Time.deltaTime);
             currentSpeed = speed;

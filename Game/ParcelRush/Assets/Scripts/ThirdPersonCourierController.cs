@@ -51,6 +51,7 @@ public class ThirdPersonCourierController : MonoBehaviour
         float horizontal = Input.GetAxisRaw("Horizontal");
         float vertical = Input.GetAxisRaw("Vertical");
         Vector3 inputDirection = new Vector3(horizontal, 0f, vertical).normalized;
+        IsMoving = inputDirection.sqrMagnitude > 0.01f;
         float currentSpeed = 0f;
 
         if (IsMoving)

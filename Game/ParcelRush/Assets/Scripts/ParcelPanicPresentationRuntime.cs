@@ -80,6 +80,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private ThirdPersonCamera orbitCamera;
     private Transform courier;
     private Animator courierAnimator;
+    private CourierOutfits courierOutfits;
     private GameObject parcelVisual;
     private Canvas presentationCanvas;
     private TMP_Text timerLabel;
@@ -104,6 +105,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private GameObject pauseOverlay;
     private GameObject resultsOverlay;
     private TMP_Text menuBody;
+    private TMP_Text outfitButtonLabel;
     private TMP_Text resultsBody;
     private RoundState state = RoundState.Menu;
     private float timeRemaining = 120f;
@@ -120,6 +122,10 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private int orderIndex;
     private int boostCharges = 1;
     private bool hasParcel;
+    private float pickupClipLength;
+    private bool pickupAnimating;
+    private float pickupLockedUntil;
+    private Vector3 pickupFacePoint;
     private bool orderTransitionPending;
     private bool trafficPaused;
     private int bestScore;
@@ -215,8 +221,12 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             ActivateBoost();
         if (Input.GetKeyDown(KeyCode.F))
             PauseTraffic();
+        if (Input.GetKeyDown(KeyCode.C))
+            ChangeOutfit();
+        if (pickupAnimating)
+            UpdatePickupAnimation();
         if (courierAnimator != null && courierController != null)
-            courierAnimator.SetBool("Moving", courierController.IsMoving);
+            courierAnimator.SetBool("Moving", !pickupAnimating && courierController.IsMoving);
         if (timeRemaining <= 0f)
         {
             FinishRound("TIME'S UP");
@@ -267,8 +277,49 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         trigger.CollectParcel();
         if (parcelVisual != null)
             parcelVisual.SetActive(true);
+        PlayPickupAnimation(trigger.transform.position);
         ShowToast("PARCEL COLLECTED  •  DELIVER TO THE PURPLE MARKER", new Color(1f, 0.79f, 0.19f));
         UpdateHud();
+    }
+
+    // The courier stops, picks the parcel up and puts it in the backpack (Pickup clip),
+    // then can walk again just before the clip ends.
+    private void PlayPickupAnimation(Vector3 parcelSpot)
+    {
+        if (courierAnimator == null || courierController == null || pickupClipLength <= 0f)
+            return;
+        pickupAnimating = true;
+        pickupLockedUntil = Time.time + pickupClipLength * 0.92f;
+        pickupFacePoint = parcelSpot;
+        courierController.enabled = false;
+        courierAnimator.SetBool("Moving", false);
+        courierAnimator.SetTrigger("Pickup");
+    }
+
+    private void UpdatePickupAnimation()
+    {
+        // turn to face the marker, so the parcel is picked up where the marker was
+        Vector3 toParcel = pickupFacePoint - courier.position;
+        toParcel.y = 0f;
+        if (toParcel.sqrMagnitude > 0.01f)
+            courier.rotation = Quaternion.RotateTowards(courier.rotation, Quaternion.LookRotation(toParcel), 540f * Time.deltaTime);
+        if (Time.time < pickupLockedUntil)
+            return;
+        pickupAnimating = false;
+        if (courierController != null)
+            courierController.enabled = true;
+    }
+
+    private void StopPickupAnimation()
+    {
+        if (!pickupAnimating)
+            return;
+        pickupAnimating = false;
+        if (courierAnimator != null)
+        {
+            courierAnimator.ResetTrigger("Pickup");
+            courierAnimator.Play("Idle", 0, 0f);
+        }
     }
 
     public void TryDeliver(DeliveryPointTrigger trigger, Collider other)
@@ -329,6 +380,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         trafficCooldown = 0f;
         trafficStopRemaining = 0f;
         SetTrafficPaused(false);
+        StopPickupAnimation();
         hasParcel = false;
         orderTransitionPending = false;
         timeRemaining = 120f;
@@ -453,7 +505,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         if (courierController != null)
         {
-            courierController.enabled = enabled;
+            courierController.enabled = enabled && !pickupAnimating;   // stays still until the pickup is done
             courierController.SetBoostActive(enabled && boostRemaining > 0f);
         }
         if (orbitCamera != null)
@@ -490,6 +542,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             renderers[i].shadowCastingMode = ShadowCastingMode.On;
             renderers[i].receiveShadows = true;
         }
+        courierOutfits = visual.AddComponent<CourierOutfits>();
         courierAnimator = visual.GetComponent<Animator>();
         if (courierAnimator == null)
             courierAnimator = visual.AddComponent<Animator>();
@@ -503,6 +556,25 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
                 courierAnimator.avatar = avatars[0];
         }
         courierAnimator.applyRootMotion = false;
+
+        // Pickup animation: the parcel goes into the courier's own backpack, so the old
+        // box on the courier's back (ParcelBackpack) is no longer shown
+        if (controller != null)
+            foreach (AnimationClip clip in controller.animationClips)
+                if (clip.name.EndsWith("Pickup", StringComparison.OrdinalIgnoreCase))   // "CourierRig|Pickup"
+                    pickupClipLength = clip.length;
+        if (pickupClipLength > 0f)
+        {
+            if (parcelVisual != null)
+                parcelVisual.SetActive(false);
+            parcelVisual = null;
+            if (pickupPoint != null)
+                pickupPoint.parcelVisual = null;
+        }
+        // the parcel travels far from the bag during the pickup, so keep its bounds up to date
+        foreach (SkinnedMeshRenderer skinned in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (skinned.name == "Parcel")
+                skinned.updateWhenOffscreen = true;
     }
 
     private void SetupEnvironment()
@@ -813,10 +885,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             "PARCEL PANIC",
             "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000"),
             "START GAME", StartRound, "HOW TO PLAY", ShowHelp, 560f, out menuBody);
+        // outfit picker: a button just under the main menu card; each click puts on the next outfit
+        Transform menuCard = menuOverlay.transform.Find("PARCEL PANIC Panel");
+        outfitButtonLabel = CreateButton(OutfitButtonText(), menuCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), new Color(0.90f, 0.42f, 0.12f), ChangeOutfit);
         helpOverlay = CreateOverlay(
             "HOW TO PLAY",
-            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nPAUSE  ESC\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
-            "BACK", ShowMenu, "START GAME", StartRound, 610f, out _);
+            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nCHANGE OUTFIT  C  •  or the OUTFIT button on the menu\nPAUSE  ESC\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
+            "BACK", ShowMenu, "START GAME", StartRound, 660f, out _);
         pauseOverlay = CreateOverlay(
             "PAUSED",
             "Take a breath. Your timer and traffic are stopped.\n\nDeliveries  " + deliveries + "    Score  " + score.ToString("0000"),
@@ -842,7 +917,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         abilityLabel = CreateLabel("TURBO 1  •  E     TRAFFIC STOP  •  F", abilityCard, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f), 16f, TextAlignmentOptions.Center, Color.white);
         toastLabel = CreateLabel("", parent, new Vector2(0.24f, 0.71f), new Vector2(0.76f, 0.79f), 27f, TextAlignmentOptions.Center, Color.white);
         toastLabel.gameObject.SetActive(false);
-        CreateLabel("WASD MOVE   •   MOUSE CAMERA   •   SHIFT SPRINT   •   SPACE JUMP", parent, new Vector2(0.22f, 0.015f), new Vector2(0.78f, 0.065f), 16f, TextAlignmentOptions.Center, new Color(0.88f, 0.93f, 1f));
+        CreateLabel("WASD MOVE   •   MOUSE CAMERA   •   SHIFT SPRINT   •   SPACE JUMP   •   C OUTFIT", parent, new Vector2(0.18f, 0.015f), new Vector2(0.82f, 0.065f), 16f, TextAlignmentOptions.Center, new Color(0.88f, 0.93f, 1f));
         CreateMinimap(parent);
     }
 
@@ -991,7 +1066,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         return overlay;
     }
 
-    private void CreateButton(string label, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color color, Action action)
+    private TMP_Text CreateButton(string label, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color color, Action action)
     {
         GameObject buttonObject = new GameObject(label + " Button", typeof(RectTransform), typeof(Image), typeof(Button));
         buttonObject.transform.SetParent(parent, false);
@@ -1013,6 +1088,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         button.colors = colors;
         TMP_Text text = CreateLabel(label, buttonObject.transform, Vector2.zero, Vector2.one, 22f, TextAlignmentOptions.Center, Color.white);
         text.fontStyle = FontStyles.Bold;
+        return text;
     }
 
     private RectTransform CreateCard(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPosition, Vector2 size, Vector2 pivot)
@@ -1071,6 +1147,23 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private void ShowHelp()
     {
         ShowOverlay(helpOverlay);
+    }
+
+    // C key in game, or the OUTFIT button on the main menu
+    private void ChangeOutfit()
+    {
+        if (courierOutfits == null)
+            return;
+        string outfit = courierOutfits.Next();
+        if (outfitButtonLabel != null)
+            outfitButtonLabel.text = OutfitButtonText();
+        if (state == RoundState.Playing)
+            ShowToast("OUTFIT  •  " + outfit, new Color(1f, 0.62f, 0.25f));
+    }
+
+    private string OutfitButtonText()
+    {
+        return "OUTFIT:  " + (courierOutfits != null ? courierOutfits.CurrentName : "CLASSIC");
     }
 
     private void ShowToast(string message, Color color)

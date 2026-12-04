@@ -122,6 +122,10 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private int orderIndex;
     private int boostCharges = 1;
     private bool hasParcel;
+    private float pickupClipLength;
+    private bool pickupAnimating;
+    private float pickupLockedUntil;
+    private Vector3 pickupFacePoint;
     private bool orderTransitionPending;
     private bool trafficPaused;
     private int bestScore;
@@ -219,8 +223,10 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             PauseTraffic();
         if (Input.GetKeyDown(KeyCode.C))
             ChangeOutfit();
+        if (pickupAnimating)
+            UpdatePickupAnimation();
         if (courierAnimator != null && courierController != null)
-            courierAnimator.SetBool("Moving", courierController.IsMoving);
+            courierAnimator.SetBool("Moving", !pickupAnimating && courierController.IsMoving);
         if (timeRemaining <= 0f)
         {
             FinishRound("TIME'S UP");
@@ -271,8 +277,49 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         trigger.CollectParcel();
         if (parcelVisual != null)
             parcelVisual.SetActive(true);
+        PlayPickupAnimation(trigger.transform.position);
         ShowToast("PARCEL COLLECTED  •  DELIVER TO THE PURPLE MARKER", new Color(1f, 0.79f, 0.19f));
         UpdateHud();
+    }
+
+    // The courier stops, picks the parcel up and puts it in the backpack (Pickup clip),
+    // then can walk again just before the clip ends.
+    private void PlayPickupAnimation(Vector3 parcelSpot)
+    {
+        if (courierAnimator == null || courierController == null || pickupClipLength <= 0f)
+            return;
+        pickupAnimating = true;
+        pickupLockedUntil = Time.time + pickupClipLength * 0.92f;
+        pickupFacePoint = parcelSpot;
+        courierController.enabled = false;
+        courierAnimator.SetBool("Moving", false);
+        courierAnimator.SetTrigger("Pickup");
+    }
+
+    private void UpdatePickupAnimation()
+    {
+        // turn to face the marker, so the parcel is picked up where the marker was
+        Vector3 toParcel = pickupFacePoint - courier.position;
+        toParcel.y = 0f;
+        if (toParcel.sqrMagnitude > 0.01f)
+            courier.rotation = Quaternion.RotateTowards(courier.rotation, Quaternion.LookRotation(toParcel), 540f * Time.deltaTime);
+        if (Time.time < pickupLockedUntil)
+            return;
+        pickupAnimating = false;
+        if (courierController != null)
+            courierController.enabled = true;
+    }
+
+    private void StopPickupAnimation()
+    {
+        if (!pickupAnimating)
+            return;
+        pickupAnimating = false;
+        if (courierAnimator != null)
+        {
+            courierAnimator.ResetTrigger("Pickup");
+            courierAnimator.Play("Idle", 0, 0f);
+        }
     }
 
     public void TryDeliver(DeliveryPointTrigger trigger, Collider other)
@@ -333,6 +380,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         trafficCooldown = 0f;
         trafficStopRemaining = 0f;
         SetTrafficPaused(false);
+        StopPickupAnimation();
         hasParcel = false;
         orderTransitionPending = false;
         timeRemaining = 120f;
@@ -457,7 +505,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         if (courierController != null)
         {
-            courierController.enabled = enabled;
+            courierController.enabled = enabled && !pickupAnimating;   // stays still until the pickup is done
             courierController.SetBoostActive(enabled && boostRemaining > 0f);
         }
         if (orbitCamera != null)
@@ -508,6 +556,25 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
                 courierAnimator.avatar = avatars[0];
         }
         courierAnimator.applyRootMotion = false;
+
+        // Pickup animation: the parcel goes into the courier's own backpack, so the old
+        // box on the courier's back (ParcelBackpack) is no longer shown
+        if (controller != null)
+            foreach (AnimationClip clip in controller.animationClips)
+                if (clip.name.EndsWith("Pickup", StringComparison.OrdinalIgnoreCase))   // "CourierRig|Pickup"
+                    pickupClipLength = clip.length;
+        if (pickupClipLength > 0f)
+        {
+            if (parcelVisual != null)
+                parcelVisual.SetActive(false);
+            parcelVisual = null;
+            if (pickupPoint != null)
+                pickupPoint.parcelVisual = null;
+        }
+        // the parcel travels far from the bag during the pickup, so keep its bounds up to date
+        foreach (SkinnedMeshRenderer skinned in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (skinned.name == "Parcel")
+                skinned.updateWhenOffscreen = true;
     }
 
     private void SetupEnvironment()

@@ -47,6 +47,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     }
 
     private const string BestScoreKey = "ParcelPanic.Presentation.BestScore";
+    private static readonly Color SettingsColor = new Color(0.11f, 0.56f, 0.48f);
     private static readonly Vector3[] PickupPositions =
     {
         new Vector3(-20.5f, 0.42f, 17.2f),
@@ -129,6 +130,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private bool orderTransitionPending;
     private bool trafficPaused;
     private int bestScore;
+    private ParcelPanicAudio sound;
+    private GameObject settingsOverlay;
+    private GameObject settingsReturn;
+    private TMP_Text muteButtonLabel;
+    private int lastShownSecond;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void BootstrapPresentationScene()
@@ -148,6 +154,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             return;
         }
         Instance = this;
+        sound = gameObject.AddComponent<ParcelPanicAudio>();   // music starts straight away
     }
 
     private void Start()
@@ -187,6 +194,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.M))
+            ToggleMute();
         if (state != RoundState.Playing)
         {
             SetCursor(false);
@@ -197,6 +206,14 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         SetCursor(true);
         DriftClouds(Time.unscaledDeltaTime);
         timeRemaining = Mathf.Max(0f, timeRemaining - Time.deltaTime);
+        // tick-tock in the last 10 seconds, each time the timer shows a new second
+        int shownSecond = Mathf.CeilToInt(timeRemaining);
+        if (shownSecond != lastShownSecond)
+        {
+            lastShownSecond = shownSecond;
+            if (shownSecond > 0 && shownSecond <= 10)
+                sound.PlayTick(shownSecond <= 5);
+        }
         boostRemaining = Mathf.Max(0f, boostRemaining - Time.deltaTime);
         trafficCooldown = Mathf.Max(0f, trafficCooldown - Time.deltaTime);
         if (trafficPaused)
@@ -278,12 +295,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         if (parcelVisual != null)
             parcelVisual.SetActive(true);
         PlayPickupAnimation(trigger.transform.position);
+        sound.PlayPickup();
         ShowToast("PARCEL COLLECTED  •  DELIVER TO THE PURPLE MARKER", new Color(1f, 0.79f, 0.19f));
         UpdateHud();
     }
 
-    // The courier stops, picks the parcel up and puts it in the backpack (Pickup clip),
-    // then can walk again just before the clip ends.
+    // The courier stops, picks up the parcel and puts it in the backpack (Pickup animation).
+    // The player can walk again just before the animation ends.
     private void PlayPickupAnimation(Vector3 parcelSpot)
     {
         if (courierAnimator == null || courierController == null || pickupClipLength <= 0f)
@@ -344,6 +362,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             deliveryPoint.gameObject.SetActive(false);
         orderTransitionPending = true;
         nextOrderAt = Time.time + 1.6f;
+        sound.PlayDelivery();
         ShowToast("DELIVERY COMPLETE  •  +" + earned + "  •  COMBO x" + combo, new Color(0.58f, 0.94f, 0.51f));
         UpdateHud();
     }
@@ -355,6 +374,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         nextTrafficHitAt = Time.time + 1.1f;
         combo = 0;
         score = Mathf.Max(0, score - 25);
+        sound.PlayHorn();
         ShowToast("TRAFFIC HIT  •  COMBO LOST  •  -25", new Color(1f, 0.43f, 0.37f));
         UpdateHud();
     }
@@ -384,6 +404,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         hasParcel = false;
         orderTransitionPending = false;
         timeRemaining = 120f;
+        lastShownSecond = Mathf.CeilToInt(timeRemaining);
         if (parcelVisual != null)
             parcelVisual.SetActive(false);
     }
@@ -416,6 +437,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         state = RoundState.Playing;
         SetControlsEnabled(true);
         Time.timeScale = 1f;
+        sound.SetMusicQuiet(false);
         ShowOverlay(null);
         ShowToast("ROUND START  •  PICK UP THE YELLOW PARCEL", new Color(1f, 0.79f, 0.19f));
         UpdateHud();
@@ -427,6 +449,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             return;
         state = RoundState.Paused;
         Time.timeScale = 0f;
+        sound.SetMusicQuiet(true);
         SetControlsEnabled(false);
         ShowOverlay(pauseOverlay);
     }
@@ -437,6 +460,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             return;
         state = RoundState.Playing;
         Time.timeScale = 1f;
+        sound.SetMusicQuiet(false);
         SetControlsEnabled(true);
         ShowOverlay(null);
     }
@@ -445,6 +469,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         state = RoundState.Results;
         Time.timeScale = 0f;
+        sound.SetMusicQuiet(true);
+        sound.PlayTimesUp();
         SetControlsEnabled(false);
         if (score > bestScore)
         {
@@ -557,11 +583,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         }
         courierAnimator.applyRootMotion = false;
 
-        // Pickup animation: the parcel goes into the courier's own backpack, so the old
-        // box on the courier's back (ParcelBackpack) is no longer shown
+        // With the Pickup animation the parcel goes into the backpack,
+        // so the old box on the courier's back (ParcelBackpack) is hidden
         if (controller != null)
             foreach (AnimationClip clip in controller.animationClips)
-                if (clip.name.EndsWith("Pickup", StringComparison.OrdinalIgnoreCase))   // "CourierRig|Pickup"
+                if (clip.name.EndsWith("Pickup", StringComparison.OrdinalIgnoreCase))   // the name is "CourierRig|Pickup"
                     pickupClipLength = clip.length;
         if (pickupClipLength > 0f)
         {
@@ -571,7 +597,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             if (pickupPoint != null)
                 pickupPoint.parcelVisual = null;
         }
-        // the parcel travels far from the bag during the pickup, so keep its bounds up to date
+        // the parcel moves far from the bag in the pickup: this stops it from disappearing
         foreach (SkinnedMeshRenderer skinned in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             if (skinned.name == "Parcel")
                 skinned.updateWhenOffscreen = true;
@@ -885,12 +911,14 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             "PARCEL PANIC",
             "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000"),
             "START GAME", StartRound, "HOW TO PLAY", ShowHelp, 560f, out menuBody);
-        // outfit picker: a button just under the main menu card; each click puts on the next outfit
+        // OUTFIT button just under the main menu: each click puts on the next outfit
         Transform menuCard = menuOverlay.transform.Find("PARCEL PANIC Panel");
         outfitButtonLabel = CreateButton(OutfitButtonText(), menuCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), new Color(0.90f, 0.42f, 0.12f), ChangeOutfit);
+        // SETTINGS button under it: music volume, effects volume, sound on/off
+        CreateButton("SETTINGS", menuCard, new Vector2(0.23f, -0.31f), new Vector2(0.77f, -0.19f), SettingsColor, () => ShowSettings(menuOverlay));
         helpOverlay = CreateOverlay(
             "HOW TO PLAY",
-            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nCHANGE OUTFIT  C  •  or the OUTFIT button on the menu\nPAUSE  ESC\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
+            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nCHANGE OUTFIT  C  •  or the OUTFIT button on the menu\nPAUSE  ESC     SOUND ON/OFF  M  •  VOLUME IN SETTINGS\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
             "BACK", ShowMenu, "START GAME", StartRound, 660f, out _);
         pauseOverlay = CreateOverlay(
             "PAUSED",
@@ -899,6 +927,9 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         resultsOverlay = CreateOverlay(
             "ROUND COMPLETE",
             "", "PLAY AGAIN", StartRound, "MAIN MENU", ShowMenu, 500f, out resultsBody);
+        Transform pauseCard = pauseOverlay.transform.Find("PAUSED Panel");
+        CreateButton("SETTINGS", pauseCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), SettingsColor, () => ShowSettings(pauseOverlay));
+        BuildSettings();
         ShowOverlay(menuOverlay);
     }
 
@@ -917,7 +948,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         abilityLabel = CreateLabel("TURBO 1  •  E     TRAFFIC STOP  •  F", abilityCard, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f), 16f, TextAlignmentOptions.Center, Color.white);
         toastLabel = CreateLabel("", parent, new Vector2(0.24f, 0.71f), new Vector2(0.76f, 0.79f), 27f, TextAlignmentOptions.Center, Color.white);
         toastLabel.gameObject.SetActive(false);
-        CreateLabel("WASD MOVE   •   MOUSE CAMERA   •   SHIFT SPRINT   •   SPACE JUMP   •   C OUTFIT", parent, new Vector2(0.18f, 0.015f), new Vector2(0.82f, 0.065f), 16f, TextAlignmentOptions.Center, new Color(0.88f, 0.93f, 1f));
+        CreateLabel("WASD MOVE   •   MOUSE CAMERA   •   SHIFT SPRINT   •   SPACE JUMP   •   C OUTFIT   •   M SOUND ON/OFF", parent, new Vector2(0.18f, 0.015f), new Vector2(0.82f, 0.065f), 16f, TextAlignmentOptions.Center, new Color(0.88f, 0.93f, 1f));
         CreateMinimap(parent);
     }
 
@@ -1128,7 +1159,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void ShowOverlay(GameObject selected)
     {
-        GameObject[] overlays = { menuOverlay, helpOverlay, pauseOverlay, resultsOverlay };
+        GameObject[] overlays = { menuOverlay, helpOverlay, pauseOverlay, resultsOverlay, settingsOverlay };
         for (int i = 0; i < overlays.Length; i++)
             if (overlays[i] != null)
                 overlays[i].SetActive(overlays[i] == selected);
@@ -1138,6 +1169,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         state = RoundState.Menu;
         Time.timeScale = 0f;
+        sound.SetMusicQuiet(false);
         SetControlsEnabled(false);
         if (menuBody != null)
             menuBody.text = "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000");
@@ -1159,6 +1191,116 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             outfitButtonLabel.text = OutfitButtonText();
         if (state == RoundState.Playing)
             ShowToast("OUTFIT  •  " + outfit, new Color(1f, 0.62f, 0.25f));
+    }
+
+    // M key: sound on / off (the same as the button in Settings)
+    private void ToggleMute()
+    {
+        bool muted = sound.ToggleMute();
+        if (muteButtonLabel != null)
+            muteButtonLabel.text = MuteButtonText();
+        if (state == RoundState.Playing)
+            ShowToast(muted ? "SOUND OFF  •  PRESS M TO TURN IT ON" : "SOUND ON", new Color(0.45f, 0.95f, 0.80f));
+    }
+
+    private string MuteButtonText()
+    {
+        return sound.Muted ? "SOUND:  OFF" : "SOUND:  ON";
+    }
+
+    // returnTo: the screen that opened Settings (main menu or pause). BACK goes back to it.
+    private void ShowSettings(GameObject returnTo)
+    {
+        settingsReturn = returnTo;
+        if (muteButtonLabel != null)
+            muteButtonLabel.text = MuteButtonText();
+        ShowOverlay(settingsOverlay);
+    }
+
+    private void CloseSettings()
+    {
+        sound.SaveSettings();
+        ShowOverlay(settingsReturn != null ? settingsReturn : menuOverlay);
+    }
+
+    // Settings screen: a slider for the music, a slider for the sound effects, and sound on/off
+    private void BuildSettings()
+    {
+        settingsOverlay = CreateOverlay("SETTINGS", "", "BACK", CloseSettings, null, null, 560f, out TMP_Text body);
+        body.gameObject.SetActive(false);
+        Transform card = settingsOverlay.transform.Find("SETTINGS Panel");
+        AddVolumeRow(card, "MUSIC", 0.60f, sound.MusicVolume, sound.SetMusicVolume);
+        AddVolumeRow(card, "EFFECTS", 0.44f, sound.EffectsVolume, sound.SetEffectsVolume);
+        muteButtonLabel = CreateButton(MuteButtonText(), card, new Vector2(0.23f, 0.25f), new Vector2(0.77f, 0.37f), SettingsColor, ToggleMute);
+    }
+
+    private void AddVolumeRow(Transform card, string title, float y, float value, Action<float> onChange)
+    {
+        TMP_Text titleLabel = CreateLabel(title, card, new Vector2(0.07f, y), new Vector2(0.30f, y + 0.10f), 24f, TextAlignmentOptions.Left, Color.white);
+        titleLabel.fontStyle = FontStyles.Bold;
+        TMP_Text percent = CreateLabel(Percent(value), card, new Vector2(0.80f, y), new Vector2(0.93f, y + 0.10f), 24f, TextAlignmentOptions.Right, new Color(1f, 0.81f, 0.27f));
+        CreateSlider(card, new Vector2(0.31f, y + 0.015f), new Vector2(0.78f, y + 0.085f), value, newValue =>
+        {
+            percent.text = Percent(newValue);
+            onChange(newValue);
+        });
+    }
+
+    private static string Percent(float value)
+    {
+        return Mathf.RoundToInt(value * 100f) + "%";
+    }
+
+    // a UI slider from 0 to 1: dark track, orange fill, round white handle
+    private Slider CreateSlider(Transform parent, Vector2 anchorMin, Vector2 anchorMax, float value, Action<float> onChange)
+    {
+        GameObject sliderObject = new GameObject("Slider", typeof(RectTransform), typeof(Slider));
+        sliderObject.transform.SetParent(parent, false);
+        RectTransform rect = sliderObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+
+        Image track = StretchedImage("Track", sliderObject.transform, new Vector2(0f, 0.32f), new Vector2(1f, 0.68f), new Color(0.04f, 0.05f, 0.13f, 1f));
+        track.raycastTarget = true;   // click anywhere on the track to jump there
+        RectTransform fillArea = StretchedImage("Fill Area", sliderObject.transform, new Vector2(0f, 0.32f), new Vector2(1f, 0.68f), Color.clear).rectTransform;
+        RectTransform fill = StretchedImage("Fill", fillArea, Vector2.zero, Vector2.one, new Color(1f, 0.72f, 0.15f)).rectTransform;
+        RectTransform handleArea = StretchedImage("Handle Slide Area", sliderObject.transform, Vector2.zero, Vector2.one, Color.clear).rectTransform;
+        float handleSize = rect.rect.height > 1f ? rect.rect.height : 38f;
+        handleArea.offsetMin = new Vector2(handleSize * 0.5f, 0f);
+        handleArea.offsetMax = new Vector2(-handleSize * 0.5f, 0f);
+        Image handle = StretchedImage("Handle", handleArea, Vector2.zero, Vector2.one, Color.white);
+        handle.sprite = circularSprite;
+        handle.preserveAspect = true;
+        handle.raycastTarget = true;   // the handle can be dragged
+        handle.rectTransform.sizeDelta = new Vector2(handleSize, 0f);
+
+        Slider slider = sliderObject.GetComponent<Slider>();
+        slider.fillRect = fill;
+        slider.handleRect = handle.rectTransform;
+        slider.targetGraphic = handle;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.SetValueWithoutNotify(value);
+        slider.onValueChanged.AddListener(newValue => onChange(newValue));
+        return slider;
+    }
+
+    private static Image StretchedImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color color)
+    {
+        GameObject imageObject = new GameObject(name, typeof(RectTransform), typeof(Image));
+        imageObject.transform.SetParent(parent, false);
+        RectTransform rect = imageObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        Image image = imageObject.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
     }
 
     private string OutfitButtonText()

@@ -1,17 +1,17 @@
-"""Add a parcel pickup animation to the courier.
+"""Adds a parcel pickup animation to the courier.
 
-The courier crouches, picks a cardboard parcel up off the ground with both hands,
-lifts it over the right shoulder and drops it into the backpack. The bag lid opens
-for the parcel and shuts again.
+The courier bends down, picks up a box from the ground with both hands,
+lifts it over the right shoulder and drops it into the backpack.
+The bag lid opens for the box and closes again.
 
-What this adds to the courier file:
-  Parcel   a cardboard box with yellow tape, skinned to a new "parcel" bone. Its rest place
-           is inside the backpack, so in Idle and Walk it is hidden in the closed bag.
-  bag_lid  a new bone. The bag's lid and carry handle follow it, so the lid can open.
-  Bag      gets an opening under the lid (dark inside), so the parcel really goes in.
-  Pickup   a new 60-frame action (2.5 s at 24 fps). It starts and ends on the first
-           frame of Idle, so the game can blend into it and back out.
-Idle and Walk are not changed, except that they also hold the two new bones in their rest places.
+What it adds:
+  Parcel   a cardboard box. It moves with a new "parcel" bone. When not in use it sits
+           inside the closed bag, so you can't see it in Idle and Walk.
+  bag_lid  a new bone. The lid and the handle move with it, so the lid can open.
+  Bag      gets a dark hole under the lid, so the box really goes inside.
+  Pickup   a new animation, 60 frames (2.5 seconds). It starts and ends in the same
+           pose as Idle, so the game can switch to it and back smoothly.
+Idle and Walk do not change. They only keep the two new bones still.
 
 Run (Blender 5):
   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend
@@ -30,13 +30,13 @@ OUT = sys.argv[sys.argv.index("--") + 1]
 # STYLE - sizes in metres. The courier is 1.72 m tall, faces -Y, and the bag is on the back (+Y).
 # ---------------------------------------------------------------------------
 PARCEL_SIZE = Vector((0.19, 0.13, 0.15))      # left-right, front-back, height (must fit in the bag)
-PARCEL_GROUND = Vector((0.0, -0.34, 0.075))   # centre of the parcel waiting on the ground
+PARCEL_GROUND = Vector((0.0, -0.34, 0.075))   # middle of the box when it is on the ground
 TAPE_WIDTH = 0.045
-RIM = 0.006               # wall left around the opening at the top of the bag
+RIM = 0.006               # thin wall left around the hole at the top of the bag
 CAVITY_DEPTH = 0.25       # how deep the inside of the bag is
-LID_OPEN = 115            # degrees
-GRIP_OUT = 0.03           # wrist distance from the side of the parcel
-GRIP_UP = 0.10            # wrist height above the middle of the parcel
+LID_OPEN = 115            # how far the lid opens, in degrees
+GRIP_OUT = 0.03           # space between the wrist and the side of the box
+GRIP_UP = 0.10            # wrist height above the middle of the box
 COLOURS = {
     "ParcelCardboard": (0.56, 0.34, 0.16),
     "ParcelTape":      (0.98, 0.80, 0.12),
@@ -57,8 +57,8 @@ LANDED = 48        # parcel inside the bag
 ARM_DOWN = 55      # right arm back by the side
 
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
-# Body key poses: hips offset, then rotations about world axes in degrees, parent bones first.
-# +X bends forward; -Z turns the right shoulder back; head -Z looks over the right shoulder.
+# Body poses at key frames: how far the hips move, then how much each bone turns (degrees).
+# +X bends forward. -Z turns the right shoulder back. Head -Z looks over the right shoulder.
 CROUCH = dict(off=(0, 0.08, -0.45), rot=[("hips", X, 38), ("spine", X, 26), ("chest", X, 20),
                                           ("neck", X, -16), ("head", X, -10)])
 TWIST = dict(off=(0, 0.0, -0.02), rot=[("hips", Z, -5), ("spine", Z, -8), ("chest", Z, -12), ("chest", X, -6),
@@ -102,11 +102,11 @@ def material(name):
 
 
 # ---------------------------------------------------------------------------
-# 1. The bag: find the lid, cut an opening under it
+# 1. The bag: find the lid and cut a hole under it
 # ---------------------------------------------------------------------------
 rig.data.pose_position = 'REST'
 update()
-to_arm = rig.matrix_world.inverted() @ bag.matrix_world     # bag mesh -> armature space
+to_arm = rig.matrix_world.inverted() @ bag.matrix_world     # from bag space to skeleton space
 
 bm = bmesh.new()
 bm.from_mesh(bag.data)
@@ -162,7 +162,7 @@ new_faces = [g for g in ext['geom'] if isinstance(g, bmesh.types.BMFace)]
 bmesh.ops.translate(bm, verts=new_verts, vec=to_arm.inverted().to_3x3() @ Vector((0, 0, -CAVITY_DEPTH)))
 bmesh.ops.delete(bm, geom=[top], context='FACES')
 
-# the bag body after the cut (it now has the rim and the inside walls too)
+# the bag body after the cut (now with the rim and the inside walls)
 body_set, stack = {body[0]}, [body[0]]
 while stack:
     for e in stack.pop().link_edges:
@@ -197,14 +197,14 @@ print(f"BAG opening x {inner_lo.x:.3f}..{inner_hi.x:.3f}  y {inner_lo.y:.3f}..{i
       f"  parcel fits: {PARCEL_SIZE.x < inner_hi.x - inner_lo.x and PARCEL_SIZE.y < inner_hi.y - inner_lo.y and PARCEL_SIZE.z < CAVITY_DEPTH}")
 
 # ---------------------------------------------------------------------------
-# 2. Two new bones, both on the chest (the bone the bag follows)
+# 2. Two new bones, both joined to the chest (the bag moves with the chest)
 # ---------------------------------------------------------------------------
 rig.hide_set(False)
 bpy.context.view_layer.objects.active = rig
 rig.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT')
 eb = rig.data.edit_bones
-lid_b = eb.new("bag_lid")                     # lies on the hinge: the back-bottom edge of the lid
+lid_b = eb.new("bag_lid")                     # sits on the hinge: the back bottom edge of the lid
 lid_b.head = (lo.x, hi.y, lo.z)
 lid_b.tail = (hi.x, hi.y, lo.z)
 lid_b.roll = 0.0
@@ -263,7 +263,7 @@ parcel.parent = rig
 parcel.matrix_parent_inverse = rig.matrix_world.inverted()
 
 # ---------------------------------------------------------------------------
-# 4. Neutral pose = first frame of Idle; also park the new bones in Idle and Walk
+# 4. Start pose = first frame of Idle. Also keep the new bones still in Idle and Walk
 # ---------------------------------------------------------------------------
 rig.data.pose_position = 'POSE'
 ad = rig.animation_data
@@ -308,15 +308,15 @@ def set_neutral():
     update()
 
 
-# every bone starts and ends on the Idle pose (bones not animated in a clip would otherwise
-# snap to the bind pose in Unity)
+# every bone starts and ends in the Idle pose (if a bone has no keys in an animation,
+# Unity snaps it back to the default pose)
 set_neutral()
 for pb in rig.pose.bones:
     key(pb, 1)
     key(pb, END)
 
 # ---------------------------------------------------------------------------
-# 5. Body: key poses on hips, spine, chest, neck, head, shoulders
+# 5. Body: poses for the hips, spine, chest, neck, head and shoulders
 # ---------------------------------------------------------------------------
 last_q = {}
 for frame, spec in sorted(POSES.items()):
@@ -340,7 +340,7 @@ for frame, spec in sorted(POSES.items()):
         key(pb, frame, loc=(name == "hips"))
 
 # ---------------------------------------------------------------------------
-# 6. Parcel path, lid, and the arms (IK onto the parcel, then baked to plain keys)
+# 6. The box's path, the lid, and the arms (hands pulled to the box, then saved as normal keys)
 # ---------------------------------------------------------------------------
 chest_rest = rig.data.bones["chest"].matrix_local.copy()
 parcel_rest = rig.data.bones["parcel"].matrix_local.copy()
@@ -349,16 +349,16 @@ parcel_rest_rot = parcel_rest.to_3x3().to_4x4()
 
 
 def chest_delta():
-    """Where the chest (and so the bag) has moved to, compared with the rest pose."""
+    """How far the chest (and so the bag) has moved from the standing pose."""
     return rig.pose.bones["chest"].matrix @ chest_rest.inverted()
 
 
 C1 = Vector((0.0, -0.30, 0.98))       # held in front of the chest
 S1 = Vector((-0.27, -0.12, 1.30))     # coming up by the right shoulder
-S2 = Vector((-0.30, 0.05, 1.50))      # over the right shoulder, clear of the cap
+S2 = Vector((-0.30, 0.05, 1.50))      # over the right shoulder, not touching the cap
 L_SIDE = Vector((0.32, 0.02, 0.86))   # where the left hand goes after letting go
-R_SIDE = Vector((-0.40, 0.10, 1.05))  # the right hand comes down by the side, clear of the bag
-above_bag_rest = Vector((in_bag.x, in_bag.y, op_hi.z + sz / 2 + 0.09))   # just above the opening
+R_SIDE = Vector((-0.40, 0.10, 1.05))  # the right hand comes down by the side, away from the bag
+above_bag_rest = Vector((in_bag.x, in_bag.y, op_hi.z + sz / 2 + 0.09))   # just above the hole
 
 scene.frame_set(RELEASE)
 A = chest_delta() @ above_bag_rest
@@ -373,12 +373,12 @@ def catmull(points, u):
 
 
 def parcel_matrix(f):
-    """World (armature) matrix of the parcel at frame f. Needs the pose at f to be evaluated."""
+    """Where the box is (place and turn) at frame f. Set the pose for frame f first."""
     d = chest_delta()
     d_rot = d.to_quaternion()
     if f >= LANDED:
         return d @ parcel_rest
-    if f >= RELEASE:                              # falling into the bag, in the bag's own space
+    if f >= RELEASE:                              # falling into the bag (moves with the bag)
         t = (f - RELEASE) / (LANDED - RELEASE)
         pos = above_bag_rest.lerp(in_bag, t * t)
         return d @ Matrix.Translation(pos) @ parcel_rest_rot
@@ -393,7 +393,7 @@ def parcel_matrix(f):
     return Matrix.Translation(pos) @ q.to_matrix().to_4x4() @ parcel_rest_rot
 
 
-# lid: closed, opens as the parcel comes over the shoulder, shuts after it lands (with a small bounce)
+# lid: opens as the box comes over the shoulder, closes after it lands (with a small bounce)
 pivot = Vector(rig.data.bones["bag_lid"].head_local)
 near_edge = Vector((pivot.x, lo.y, hi.z))
 sign = 1
@@ -410,7 +410,7 @@ for frame, deg in ((1, 0), (LIFT + 3, 0), (OVER - 1, LID_OPEN), (OVER + 2, LID_O
     lid_pb.rotation_quaternion = basis.to_quaternion()
     key(lid_pb, frame)
 
-# the meshes are not needed while baking bones: switch their deformation off (much faster)
+# the body shape is not needed while saving the bone keys: turn it off (much faster)
 saved = []
 for o in rig.children:
     for m in o.modifiers:
@@ -433,13 +433,13 @@ def grip(side, m):
 
 
 def setup_arms(f, pm):
-    """Place the IK targets/poles and blend amounts for frame f."""
+    """Sets where the hands and elbows go at frame f, and how strongly."""
     ramp_in = smooth((f - 2) / (GRIP - 2))
     for side, let_go, away, back in (("L", LET_GO_L, L_SIDE, 7), ("R", RELEASE, R_SIDE, ARM_DOWN - RELEASE)):
         if f <= let_go:
             targets[side].location = grip(side, pm)
             iks[side].influence = ramp_in
-        else:                                   # let go: move the hand away to the side, then hand back to Idle
+        else:                                   # let go: move the hand out to the side, then back to the Idle pose
             t = f - let_go
             targets[side].location = grip(side, held[side]).lerp(away, smooth(t / 5))
             iks[side].influence = 1 - smooth((t - 2) / (back - 2))
@@ -449,7 +449,7 @@ def setup_arms(f, pm):
     poles["R"].location = low.lerp(high, up)
 
 
-# pick the IK pole angle that points each elbow at its pole
+# turn each arm so the elbow points the right way
 held = {}
 scene.frame_set(GRIP)
 pm_grip = parcel_matrix(GRIP)
@@ -523,7 +523,7 @@ for m, show in saved:
     m.show_viewport = show
 
 # ---------------------------------------------------------------------------
-# 7. Open the file on the Pickup animation and save
+# 7. Make the file open on the Pickup animation, and save
 # ---------------------------------------------------------------------------
 scene.frame_start, scene.frame_end = 1, END
 scene.frame_set(1)

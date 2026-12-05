@@ -1,5 +1,10 @@
-"""Add the uniform clothes to the Presentation courier, so the game can switch outfits.
+"""Adds the uniform clothes to the courier, so the game can switch outfits.
 
+Run:
+  Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_bag.blend --python add_uniform_outfits.py -- Art/MainCharacter/main_character_v018_orange.blend <new file.blend>
+
+Each uniform part is named "Uniform_..." and sits exactly on the classic part it replaces.
+The uniform is hidden, so the file opens with the classic clothes.
 """
 import bpy
 import re
@@ -8,7 +13,7 @@ import sys
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 UNIFORM_FILE, OUT = ARGS[0], ARGS[1]
 
-# The uniform clothes in v018. The other meshes (head, hair, hands, eyes, socks, t-shirt)
+# The uniform clothes from v018. The other parts (head, hair, hands, eyes, socks, t-shirt)
 # are the same in every outfit, so they are not copied.
 UNIFORM_PARTS = [
     "Cap", "Cap_Brim", "Cap_Strap",
@@ -56,7 +61,7 @@ for o in parts:
         if m.type == 'ARMATURE':
             m.object = rig
 
-# materials that came in twice (Buckle.001, Zip.001 ...) -> use this file's own copy
+# some materials came in twice (Buckle.001, Zip.001 ...): use this file's own copy
 def colour(m):
     if m and m.use_nodes:
         for n in m.node_tree.nodes:
@@ -71,7 +76,7 @@ for o in parts:
         if m and base != m.name and base in bpy.data.materials and colour(bpy.data.materials[base]) == colour(m):
             slot.material = bpy.data.materials[base]
 
-# remove everything else the copy dragged in (v018's rig, its actions, unused materials)
+# remove the extra things that came with the copy (v018's skeleton, its animations, unused materials)
 for o in set(bpy.data.objects) - before_objects - set(parts):
     bpy.data.objects.remove(o, do_unlink=True)
 for a in set(bpy.data.actions) - before_actions:
@@ -83,7 +88,7 @@ for m in set(bpy.data.materials) - before_materials:
     if m.users == 0:
         bpy.data.materials.remove(m)
 
-# check: each uniform part sits exactly where the classic part is (same shape, same rig)
+# check: each uniform part sits exactly where the classic part is
 for o in parts:
     classic = bpy.data.objects.get(o.name[len(PREFIX):])
     if classic is None:

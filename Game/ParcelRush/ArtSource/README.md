@@ -1,26 +1,75 @@
-# Courier source assets
+# Courier files
 
-The original Blender files are preserved here. `main_character-walk-animation.blend` is the rigged courier with Idle and Walk animations; `main_character_9.blend` is the alternate unanimated version. The game imports `Assets/Resources/Models/Courier/ParcelPanicCourier.fbx`, exported from the rigged file with the blockout proxy body omitted. Unity's editor import script configures the two clips and builds the simple Idle/Walk animator controller on import.
+This folder has the Blender files for the courier  and the script that makes the game sounds.
 
-## Backpack and outfits (current game model)
+## Blender files
 
-The game model is built in two steps from `main_character-walk-animation.blend`,
+| File | What is in it |
+|---|---|
+| `main_character-walk-animation.blend` | The first courier: skeleton, Idle and Walk animations. |
+| `main_character_9.blend` | An older courier with no animations. |
+| `main_character-walk-animation_bag.blend` | The first courier + the yellow backpack. |
+| `main_character-walk-animation_outfits.blend` | The bag file + the uniform clothes. |
+| `main_character-walk-animation_pickup.blend` | The outfits file + the pickup animation. **The game uses this one.** |
 
-### Pickup animation
+Each file is made from the one above it by a script. The scripts are in the main project folder.
 
-`main_character-walk-animation_pickup.blend` is `_outfits.blend` plus a parcel pickup, added by `add_pickup_animation.py`:
+##  game model 
 
+Open Terminal in the main project folder. `Blender` below means `/Applications/Blender.app/Contents/MacOS/Blender`.
+
+1. Add the backpack:
+   ```
+   Blender -b Art/MainCharacter/main_character_v011_walk.blend --python add_backpack.py -- Game/ParcelRush/ArtSource/main_character-walk-animation_bag.blend
+   ```
+2. Add the uniform clothes:
+   ```
+   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_bag.blend --python add_uniform_outfits.py -- Art/MainCharacter/main_character_v018_orange.blend Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend
+   ```
+3. Add the pickup animation:
+   ```
+   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend --python add_pickup_animation.py -- Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend
+   ```
+4. Export the model for Unity:
+   ```
+   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend --python export_presentation_courier_fbx.py -- Game/ParcelRush/Assets/Resources/Models/Courier/ParcelPanicCourier.fbx
+   ```
+
+## What the courier has
+
+- **Backpack:** a yellow box bag with straps. Its lid can open.
+- **Animations:**
+  - **Idle** and **Walk** play again and again.
+  - **Pickup** plays once (2.5 seconds). The courier picks up a box from the ground and puts it in the backpack.
+- **Outfits:** CLASSIC, ORANGE UNIFORM and PURPLE UNIFORM. The purple one uses the colours from `main_character_v017_uniform.blend`.
+
+## In the game
+
+- Unity uses `Assets/Resources/Models/Courier/ParcelPanicCourier.fbx`.
+- When Unity loads this file, `Assets/Editor/ParcelPanicCourierImportSetup.cs` sets up the animations for you.
+- **Change outfit:** the OUTFIT button on the main menu, or the C key. The game remembers your choice. (Code: `Assets/Scripts/CourierOutfits.cs`)
+- **Pickup:** walk into the yellow marker. The courier stops for about 2 seconds to pick up the box.
+
+## Sounds
+
+`make_game_sounds.py` makes all the music and sound effects. They are made from simple sound waves, so they are ours and free to use.
+
+To make them again:
 ```
-Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend --python add_pickup_animation.py -- Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend
+python3 Game/ParcelRush/ArtSource/make_game_sounds.py
 ```
 
-- **Pickup** action (frames 1-60, 2.5 s): the courier crouches, lifts a cardboard parcel off the ground with both hands, raises it over the right shoulder and drops it into the backpack. The bag lid opens for it and shuts again. The action starts and ends on the first frame of Idle.
-- **Parcel** mesh on a new `parcel` bone. Its rest place is inside the bag, so in Idle and Walk it is hidden in the closed bag.
-- **bag_lid** bone: the bag's lid and handle follow it. The bag now has a dark opening under the lid.
-- Idle and Walk are unchanged, apart from holding the two new bones in their rest places.
+The files go into `Assets/Resources/Audio/`:
 
-The game FBX is now exported from `_pickup.blend` (same command and settings as before), so it has three clips: Idle and Walk (looping) and Pickup (plays once).
+| File | When it plays |
+|---|---|
+| `music_loop.wav` | Background music (32 seconds, repeats) |
+| `pickup_pop.wav` | You pick up a parcel |
+| `delivery_ding.wav` | You deliver a parcel |
+| `car_horn.wav` | A car hits you |
+| `tick.wav`, `tock.wav` | The last 10 seconds of the timer |
+| `times_up.wav` | Time runs out |
 
-In the game, `ParcelPanicCourierImportSetup.cs` adds a `Pickup` trigger and a Pickup state to the courier's animator controller (from Any State, then back to Idle). In the Presentation scene, `ParcelPanicPresentationRuntime.cs` fires it when the courier walks into the yellow pickup marker: the courier turns to face the marker, stops for about 2.3 s while the clip plays, then can move again. The old box shown on the courier's back is switched off, because the parcel now goes into the bag.
+`Assets/Scripts/ParcelPanicAudio.cs` plays them.
 
-In the game, `Assets/Scripts/CourierOutfits.cs` shows either the classic clothes or the `Uniform_` clothes: CLASSIC, ORANGE UNIFORM, or PURPLE UNIFORM (the uniform recoloured with the colours from `main_character_v017_uniform.blend`). Players switch with the OUTFIT button on the main menu or the C key, and the choice is remembered.
+**Sound settings:** press the SETTINGS button on the main menu or the pause screen. You can change the music volume and the effects volume, or turn all sound off. The M key also turns sound on and off. The game remembers your settings.

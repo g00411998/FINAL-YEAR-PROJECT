@@ -17,15 +17,15 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         EditorApplication.delayCall += QueueControllerBuild;
     }
 
-    // bump when the import rules change, so Unity imports the courier again
+    // add 1 to this number when the rules below change, so Unity loads the courier again
     public override uint GetVersion()
     {
         return 2;
     }
 
-    // Looping is set on each clip as it is imported. (The clip list in OnPreprocessModel is empty
-    // while Unity imports the FBX, so the loop flags set there never reach the clips.)
-    // Idle and Walk loop; Pickup plays once. The clips keep their Blender names ("CourierRig|Walk").
+    // Sets each animation to repeat or not, as Unity loads it.
+    // (Doing it in OnPreprocessModel below does not work: the list there is empty.)
+    // Idle and Walk repeat. Pickup plays once. The names stay as in Blender ("CourierRig|Walk").
     private void OnPostprocessAnimation(GameObject root, AnimationClip clip)
     {
         if (assetPath != ModelPath)
@@ -119,8 +119,8 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         AddPickupState(controller, clips);
     }
 
-    // "Pickup" trigger: from Idle or Walk play the Pickup clip once, then go back to Idle.
-    // Adds the state to an existing controller too, so older projects get it without a rebuild.
+    // Adds the Pickup animation to the animator. The "Pickup" trigger plays it once, then the courier goes back to Idle.
+    // It also works on an animator that already exists, so you don't need to make a new one.
     private static void AddPickupState(AnimatorController controller, AnimationClip[] clips)
     {
         AnimationClip pickupClip = clips.FirstOrDefault(clip => clip.name.IndexOf("Pickup", StringComparison.OrdinalIgnoreCase) >= 0);

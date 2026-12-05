@@ -1,6 +1,9 @@
-"""Export the courier used by the ParcelPanic_Presentation scene.
+"""Exports the courier for the game (the ParcelPanic_Presentation scene).
 
+Run:
+  Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend --python export_presentation_courier_fbx.py -- Game/ParcelRush/Assets/Resources/Models/Courier/ParcelPanicCourier.fbx
 
+It exports the skeleton and all its parts, except "Body" (a grey test body the game does not use).
 """
 import bpy
 import os

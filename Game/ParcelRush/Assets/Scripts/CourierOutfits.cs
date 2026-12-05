@@ -2,19 +2,19 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Switches the courier's clothes between outfits.
+/// Changes the courier's clothes.
 ///
-/// ParcelPanicCourier.fbx carries two sets of clothes on the same skeleton:
+/// ParcelPanicCourier.fbx has two sets of clothes on the same skeleton:
 ///   classic - the pink jacket the courier always had (Jacket, Cap, Trousers, Shoe_Uppers ...)
-///   uniform - the delivery uniform, every part named "Uniform_..."
+///   uniform - the delivery uniform. Every part is named "Uniform_..."
 ///             (made from Art/MainCharacter/main_character_v018_orange.blend by add_uniform_outfits.py)
 /// "ORANGE UNIFORM" shows the uniform in its own colours. "PURPLE UNIFORM" shows the same uniform
-/// recoloured with the colours from main_character_v017_uniform.blend (same shapes, 12 colours differ).
-/// Parts every outfit shares (face, hair, hands, socks, t-shirt, backpack) are never touched.
+/// with the colours from main_character_v017_uniform.blend.
+/// Parts that every outfit has (face, hair, hands, socks, t-shirt, backpack) never change.
 ///
-/// To add another colour of the uniform: copy the PURPLE UNIFORM entry, give it a new name and
-/// change the colours (material name -> Blender's Base Color values).
-/// The chosen outfit is saved, so the game remembers it next time.
+/// To add a new colour: copy the PURPLE UNIFORM part below, give it a new name and
+/// change the colours (material name -> the Base Color numbers from Blender).
+/// The game remembers the chosen outfit for next time.
 /// </summary>
 public class CourierOutfits : MonoBehaviour
 {
@@ -75,7 +75,7 @@ public class CourierOutfits : MonoBehaviour
             uniformMaterials[part] = part.sharedMaterials;
             replacedParts.Add(part.name.Substring(UniformPrefix.Length));
         }
-        // a classic part is one the uniform has its own version of (Jacket -> Uniform_Jacket)
+        // a classic part is one that has a uniform version (Jacket -> Uniform_Jacket)
         foreach (Renderer part in renderers)
             if (replacedParts.Contains(part.name))
                 classicParts.Add(part);
@@ -93,7 +93,7 @@ public class CourierOutfits : MonoBehaviour
 
     public void Apply(int index)
     {
-        // an older model without the uniform only has the classic outfit
+        // an older model with no uniform only has the classic outfit
         if (uniformParts.Count == 0)
         {
             Current = 0;

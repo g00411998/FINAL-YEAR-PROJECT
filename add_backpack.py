@@ -1,15 +1,17 @@
-"""Add the courier's delivery backpack to the rigged + animated character.
+"""Adds the yellow delivery backpack to the courier.
 
-Run:  Blender -b Art/MainCharacter/main_character_v011_walk.blend --python add_backpack.py -- <out.blend>
+Run:
+  Blender -b Art/MainCharacter/main_character_v011_walk.blend --python add_backpack.py -- <new file.blend>
 
-What it makes (collection "Backpack"):
-  Bag         the box: body, lid, dark rounded edges, top handle and the parcel-cube logo.
-              It is hard, so it follows the chest bone 100% (like the cap follows the head).
-  Bag_Straps  two padded shoulder straps, adjuster buckles and a chest strap.
-              They lie on the jacket and copy the jacket's weights, so they bend with the
-              shoulders; the ends near the bag blend to the chest bone so they stay attached.
+It makes two parts (in the "Backpack" collection):
+  Bag         the box bag: body, lid, dark edges, handle on top and the box logo.
+              It is hard, so it moves 100% with the chest bone (like the cap moves with the head).
+  Bag_Straps  two soft shoulder straps, buckles and a chest strap.
+              They lie on the jacket and bend with the shoulders like the jacket does.
+              The ends near the bag move with the chest, so they stay on the bag.
 
-Change the numbers in the STYLE block and run again (it replaces an old bag if there is one).
+To change the bag, change the numbers in the STYLE part and run it again.
+(It removes the old bag first.)
 """
 import bpy
 import bmesh
@@ -21,21 +23,21 @@ from mathutils.bvhtree import BVHTree
 OUT = sys.argv[sys.argv.index("--") + 1]
 
 # ---------------------------------------------------------------------------
-# STYLE - all sizes in metres (the character is 1.72 m tall)
+# STYLE - sizes in metres (the character is 1.72 m tall)
 # ---------------------------------------------------------------------------
-BAG_WIDTH = 0.30        # left-right. Wider than ~0.32 and the swinging arms hit it
+BAG_WIDTH = 0.30        # left to right. More than 0.32 and the arms hit it when walking
 BAG_HEIGHT = 0.38       # top to bottom
 BAG_DEPTH = 0.22        # how far it sticks out behind the back
-BAG_TOP = 1.30          # height of the top of the bag (shoulders are at ~1.33)
+BAG_TOP = 1.30          # height of the top of the bag (the shoulders are at about 1.33)
 BAG_GAP = 0.016         # space between the jacket and the bag
 EDGE = 0.022            # size of the dark rounded edges
 LID = 0.075             # height of the lid
-LOGO_SIZE = 0.155       # height of the parcel-cube logo on the back
-STRAP_WIDTH = 0.046     # padded shoulder strap
+LOGO_SIZE = 0.155       # height of the box logo on the back
+STRAP_WIDTH = 0.046     # width of the soft shoulder strap
 STRAP_THICK = 0.011
-WEB_WIDTH = 0.030       # thin webbing from the buckle back to the bottom of the bag
+WEB_WIDTH = 0.030       # thin strap from the buckle to the bottom of the bag
 WEB_THICK = 0.004
-COLOURS = {             # same style of colour values as the other character materials
+COLOURS = {             # colours, set the same way as the other courier colours
     "BagYellow":    (0.98, 0.66, 0.10),
     "BagTrim":      (0.07, 0.07, 0.09),
     "BagStrap":     (0.10, 0.10, 0.12),
@@ -49,7 +51,7 @@ rig = bpy.data.objects["CourierRig"]
 jacket = bpy.data.objects["Jacket"]
 
 # ---------------------------------------------------------------------------
-# Start clean: remove an old bag, build everything in the rest pose
+# Start clean: remove the old bag. Build everything in the standing (rest) pose
 # ---------------------------------------------------------------------------
 for o in [o for o in bpy.data.objects if o.name.startswith(("Bag", "TorsoOnly"))]:
     bpy.data.objects.remove(o, do_unlink=True)
@@ -63,10 +65,10 @@ dg.update()
 def material(name):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     rgba = (*COLOURS[name], 1.0)
-    m.diffuse_color = rgba                    # colour in the viewport / Workbench
+    m.diffuse_color = rgba                    # colour you see in Blender
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = rgba   # colour that goes to the FBX / Unity
+    bsdf.inputs["Base Color"].default_value = rgba   # colour that goes to Unity
     bsdf.inputs["Roughness"].default_value = 0.6 if name != "BagBuckle" else 0.4
     return m
 
@@ -86,14 +88,14 @@ SEGS = [(bn.name.startswith(ARM_BONES), rig.matrix_world @ bn.head_local, rig.ma
 
 
 def is_sleeve(p):
-    """Sleeve if the point is much closer to an arm bone than to the spine/shoulder bones."""
+    """True if the point is on a sleeve (much closer to an arm bone than to the back or shoulder bones)."""
     d_arm = min(seg_dist(p, a, b) for arm, a, b in SEGS if arm)
     d_body = min(seg_dist(p, a, b) for arm, a, b in SEGS if not arm)
     return d_arm * 2.5 < d_body
 
 
 def torso_surface():
-    """BVH of the outside of the jacket + t-shirt in the rest pose, without the sleeves."""
+    """A fast lookup of the outside of the jacket and t-shirt (no sleeves), to find the surface."""
     bm = bmesh.new()
     for name in ("Jacket", "Jacket_Collar", "Jacket_Bands", "Jacket_Details", "TShirt"):
         ob = bpy.data.objects[name]
@@ -118,7 +120,7 @@ def torso_surface():
 SURF = torso_surface()
 
 # ---------------------------------------------------------------------------
-# Where the bag goes: just behind the jacket, centred on the spine
+# Where the bag goes: just behind the jacket, in the middle of the back
 # ---------------------------------------------------------------------------
 W, H, D = BAG_WIDTH, BAG_HEIGHT, BAG_DEPTH
 zt, zb = BAG_TOP, BAG_TOP - BAG_HEIGHT
@@ -130,13 +132,13 @@ for i in range(13):
         hit = SURF.ray_cast(Vector((x, 0.6, z)), Vector((0, -1, 0)))[0]
         if hit:
             back = max(back, hit.y)
-y0 = back + BAG_GAP                 # face of the bag that touches the back
+y0 = back + BAG_GAP                 # side of the bag next to the back
 yc = y0 + D / 2
 print(f"BAG  back of jacket y={back:.3f}  bag y={y0:.3f}..{y0 + D:.3f}  z={zb:.3f}..{zt:.3f}  width={W}")
 
 
 def oriented_box(bm, c, axes, half, mat, bevel=0.0, segs=4, bevel_mat=None):
-    """Box at c with axes (ax, ay, az) and half sizes; optional rounded (bevelled) edges."""
+    """Makes a box at point c, turned by (ax, ay, az), with half sizes. Can round the edges."""
     ret = bmesh.ops.create_cube(bm, size=2.0)
     vs = ret['verts']
     ax, ay, az = axes
@@ -156,7 +158,7 @@ def oriented_box(bm, c, axes, half, mat, bevel=0.0, segs=4, bevel_mat=None):
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 
 # ---------------------------------------------------------------------------
-# The bag: body + lid + logo + handle   (materials 0 yellow, 1 trim, 2-4 logo)
+# The bag: body, lid, logo and handle   (colours: 0 yellow, 1 dark edges, 2-4 logo)
 # ---------------------------------------------------------------------------
 bm = bmesh.new()
 body_top = zt - LID + 0.01
@@ -165,14 +167,14 @@ oriented_box(bm, Vector((0, yc, (zb + body_top) / 2)), (X, Y, Z),
 oriented_box(bm, Vector((0, yc, zt - LID / 2)), (X, Y, Z),
              (W / 2 + 0.006, D / 2 + 0.006, LID / 2), 0, EDGE * 0.8, 4, 1)
 
-# parcel-cube logo on the back: three diamonds (top, left, right) with thin gaps between them
+# box logo on the back: three diamond shapes (top, left, right) with small gaps
 yl = y0 + D + 0.0005
 zl = (zb + EDGE + zt - LID) / 2
 R = LOGO_SIZE / 2
 
 
 def hexpt(deg):
-    # seen from behind the character, "right" is -X
+    # seen from behind, "right" is -X
     a = math.radians(deg)
     return Vector((-R * math.cos(a), yl, zl + R * math.sin(a)))
 
@@ -213,14 +215,14 @@ def tube(bm, pts, radius, mat, segs=10):
         bm.faces.new(ring).material_index = mat
 
 
-# carry handle on the lid
+# handle on the lid
 tube(bm, [Vector((-0.065 * math.cos(math.pi * s / 16), yc,
                   zt - 0.010 + 0.030 * math.sin(math.pi * s / 16) ** 0.6)) for s in range(17)], 0.009, 1)
 
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 for f in bm.faces:
     f.smooth = True
-for e in bm.edges:   # crisp edge where the colour changes, and on the flat logo
+for e in bm.edges:   # sharp edge where the colour changes, and on the flat logo
     mats = {f.material_index for f in e.link_faces}
     if len(mats) > 1 or (mats and min(mats) >= 2) or e.calc_face_angle(0) > math.radians(40):
         e.smooth = False
@@ -232,12 +234,12 @@ for name in ("BagYellow", "BagTrim", "BagLogoTop", "BagLogoLeft", "BagLogoRight"
     bag_me.materials.append(material(name))
 
 # ---------------------------------------------------------------------------
-# Shoulder straps: a path from the top of the bag, over the shoulder, down the chest,
-# round the side and back into the bottom of the bag. Each point is pushed onto the
-# jacket (along a "this way is outside" hint) so the strap lies on it.
+# Shoulder straps: each one goes from the top of the bag, over the shoulder, down the chest,
+# around the side and back to the bottom of the bag. Each point is moved onto the
+# jacket surface, so the strap lies on the jacket.
 # ---------------------------------------------------------------------------
 def strap_path(s):
-    """Control points (position, outside-hint, inside-the-bag?) for side s=+1 (left) / -1."""
+    """Points along the strap: (position, which way is outside, inside the bag?). s=+1 left, -1 right."""
     P = [((0.090, y0 + 0.040, zt - 0.040), (0, 1, 0), True),
          ((0.100, y0 - 0.006, zt + 0.004), (0, 1, 1), True),
          ((0.122, 0.088, 1.336), (0, 0.6, 1), False),
@@ -247,9 +249,9 @@ def strap_path(s):
          ((0.123, -0.100, 1.262), (0, -1, 0.3), False),
          ((0.119, -0.114, 1.185), (0, -1, 0), False),
          ((0.120, -0.118, 1.125), (0, -1, 0), False),
-         ((0.134, -0.108, 1.078), (0.3, -1, 0), False),    # adjuster buckle: webbing from here on
-         # under the arm the webbing stays low and towards the back: the swinging arms
-         # brush the jacket higher up
+         ((0.134, -0.108, 1.078), (0.3, -1, 0), False),    # buckle: thin strap from here on
+         # under the arm the strap stays low and towards the back,
+         # because the arms touch the jacket higher up
          ((0.168, -0.055, 1.020), (1, -0.7, 0), False),
          ((0.184, 0.010, 0.982), (1, 0, 0), False),
          ((0.166, 0.075, 0.968), (0.7, 0.7, 0), False),
@@ -282,7 +284,7 @@ GAP = 0.004   # space between jacket and strap
 
 
 def settle(p, hint):
-    """Push p out of the jacket so it sits GAP above it; return (point, surface normal)."""
+    """Moves point p to just outside the jacket (GAP above it). Returns the point and the way out of the jacket."""
     hit, nrm, _, _ = SURF.ray_cast(p + hint * 0.06, -hint, 0.14)
     if hit is None:
         return p, hint
@@ -307,7 +309,7 @@ def build_strap_line(s):
             if not fixed[i]:
                 new[i] = pts[i] * 0.5 + (pts[i - 1] + pts[i + 1]) * 0.25
         pts = new
-    # smooth "up" direction along the strap so it does not twist
+    # keep the strap facing the same way all along, so it does not twist
     ups = [(n + h).normalized() for n, h in zip(nrms, hints)]
     for _ in range(6):
         ups = [ups[0]] + [(ups[i - 1] + 2 * ups[i] + ups[i + 1]).normalized()
@@ -354,7 +356,7 @@ chest_x = {}
 for s in (1, -1):
     pts, ups = build_strap_line(s)
     frs = frames(pts, ups)
-    # padded strap down to the adjuster buckle, thin webbing after it
+    # wide soft strap down to the buckle, thin strap after it
     i = min(range(len(pts)), key=lambda j: (pts[j] - Vector((s * 0.134, -0.108, 1.078))).length)
     sweep(bm, pts[:i + 2], frs[:i + 2], STRAP_WIDTH / 2, STRAP_THICK / 2, 0)
     sweep(bm, pts[i - 1:], frs[i - 1:], WEB_WIDTH / 2, WEB_THICK / 2, 0)
@@ -364,7 +366,7 @@ for s in (1, -1):
     front = [j for j in range(len(pts)) if pts[j].y < -0.08]
     chest_x[s] = pts[min(front, key=lambda j: abs(pts[j].z - 1.175))].x
 
-# chest strap: straight across the open jacket, in front of the zip, with a buckle in the middle
+# chest strap: straight across the jacket, in front of the zip, with a buckle in the middle
 CZ = 1.175
 front_y = min((h.y for h in (SURF.ray_cast(Vector((x / 400, -0.6, CZ + dz)), Vector((0, 1, 0)))[0]
                              for x in range(-56, 57) for dz in (-0.014, -0.007, 0, 0.007, 0.014))
@@ -389,7 +391,7 @@ for name in ("BagStrap", "BagBuckle"):
     straps_me.materials.append(material(name))
 
 # ---------------------------------------------------------------------------
-# Put them in the scene and skin them
+# Put them in the scene and join them to the skeleton
 # ---------------------------------------------------------------------------
 coll = bpy.data.collections.get("Backpack") or bpy.data.collections.new("Backpack")
 if coll.name not in bpy.context.scene.collection.children:
@@ -413,7 +415,7 @@ def add_armature_mod(ob):
 
 
 def clean_weights(ob, limit=4, eps=0.01):
-    """Max 4 bones per vertex (Unity default) and weights that add up to 1."""
+    """Each point follows at most 4 bones (the Unity limit), and the amounts add up to 1."""
     vgs = ob.vertex_groups
     empty = 0
     for vert in ob.data.vertices:
@@ -430,12 +432,12 @@ def clean_weights(ob, limit=4, eps=0.01):
     return empty
 
 
-# the bag box: 100% chest bone
+# the bag moves 100% with the chest bone
 vg = bag.vertex_groups.new(name="chest")
 vg.add([v.index for v in bag_me.vertices], 1.0, 'REPLACE')
 add_armature_mod(bag)
 
-# the straps: copy weights from the jacket's body (not its sleeves)
+# the straps bend like the body of the jacket (not the sleeves)
 torso = bpy.data.objects.new("TorsoOnly", jacket.data.copy())
 coll.objects.link(torso)
 arm_groups = {g.index for g in torso.vertex_groups if g.name.startswith(ARM_BONES)}
@@ -462,7 +464,7 @@ with ctx(straps):
     bpy.ops.object.modifier_apply(modifier=dt.name)
 bpy.data.objects.remove(torso, do_unlink=True)
 
-# straps are upper-body only: weight the jacket gave to the thighs goes to the hips
+# straps are only on the upper body: anything the jacket gave to the legs goes to the hips
 hips_vg = straps.vertex_groups["hips"]
 for leg in [g for g in straps.vertex_groups if g.name.startswith(("thigh", "shin", "foot", "toe"))]:
     for v in straps_me.vertices:
@@ -471,7 +473,7 @@ for leg in [g for g in straps.vertex_groups if g.name.startswith(("thigh", "shin
                 hips_vg.add([v.index], g.weight, 'ADD')
     straps.vertex_groups.remove(leg)
 
-# near and inside the bag the straps follow the chest, so they stay fixed to the bag
+# near the bag the straps move with the chest, so they stay on the bag
 chest_vg = straps.vertex_groups["chest"]
 for v in straps_me.vertices:
     f = min(1.0, max(0.0, (v.co.y - 0.070) / (y0 - 0.070)))

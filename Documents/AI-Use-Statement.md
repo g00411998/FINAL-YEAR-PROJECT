@@ -14,9 +14,32 @@ I used generative AI tools for parts of this project. This statement lists the t
 
 - we came up with the game idea and made the design decisions for the game.
 - i chose the colour palette.
-- I wrote the Blender Python scripts that rig the main character, add hands with fingers, create the walk and idle animations, and export the character to Unity.
-- I wrote the Unity editor script that sets up the character and its animator in the game.
+- Drew sketches of the game screen and a wireframe of the delivery screen.
+Made the parcel delivery logo in figma
 
-## How I checked the AI output
+The courier character (November)
 
-I have reviewed all AI-generated content in this project. I understand how it works and can explain it.
+Made the main character in Blender.
+Gave the character a skeleton, hands and a walk animation, and set it up in Unity.
+Put the walking character into Luechia's MainCity scene.
+Gave the character a backpack.
+Changed the face.
+
+Clothes and bag (December 1–4)
+
+Made new uniform colours.
+Added 3 outfits to the game: Classic, Orange Uniform and Purple Uniform. You change outfit with the C key or the OUTFIT button.
+Put a yellow backpack with a lid that opens on the courier.
+Fixed a bug where the walk animation did not play correctly.
+
+Animations
+
+Pickup: the courier picks up the box and puts it in the backpack.
+Drop-off: the courier takes the box out of the backpack and puts it on the ground. The box stays at the delivery spot.
+
+Sound (December 5)
+
+Made the music and sound effects: pop, ding, car horn, tick-tock and time's up.
+Took out the footstep sounds.
+Made a Settings screen with music and effects volume and a mute button. The M key also turns sound on and off.
+

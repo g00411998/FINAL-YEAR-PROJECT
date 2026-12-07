@@ -39,7 +39,7 @@ Drop-off: the courier takes the box out of the backpack and puts it on the groun
 
 Sound (December 5)
 
-Made the music and sound effects: pop, ding, car horn, tick-tock and time's up.
-Took out the footstep sounds.
+ADD the music and sound effects: pop, ding, car horn, tick-tock and time's up.
+
 Made a Settings screen with music and effects volume and a mute button. The M key also turns sound on and off.
 

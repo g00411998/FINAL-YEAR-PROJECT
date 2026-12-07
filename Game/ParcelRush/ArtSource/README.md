@@ -1,75 +1,64 @@
 # Courier files
 
-This folder has the Blender files for the courier  and the script that makes the game sounds.
+This folder has the courier's Blender files and the sound script.
 
 ## Blender files
 
 | File | What is in it |
 |---|---|
-| `main_character-walk-animation.blend` | The first courier: skeleton, Idle and Walk animations. |
-| `main_character_9.blend` | An older courier with no animations. |
-| `main_character-walk-animation_bag.blend` | The first courier + the yellow backpack. |
-| `main_character-walk-animation_outfits.blend` | The bag file + the uniform clothes. |
-| `main_character-walk-animation_pickup.blend` | The outfits file + the pickup animation. **The game uses this one.** |
+| `main_character-walk-animation.blend` | The first courier. It can stand and walk. |
+| `main_character_9.blend` | An old courier. It can't move. |
+| `main_character-walk-animation_bag.blend` | The courier with the yellow bag. |
+| `main_character-walk-animation_outfits.blend` | The bag file with the new clothes. |
+| `main_character-walk-animation_pickup.blend` | The clothes file with the pickup move. |
+| `main_character-walk-animation_dropoff.blend` | The pickup file with the drop-off move. **The game uses this one.** |
 
-Each file is made from the one above it by a script. The scripts are in the main project folder.
+A script makes each file from the one above it. The scripts are in the main project folder.
 
 ##  game model 
 
-Open Terminal in the main project folder. `Blender` below means `/Applications/Blender.app/Contents/MacOS/Blender`.
+How I made the game model. I used Blender and Python. Each script adds one thing.
 
-1. Add the backpack:
-   ```
-   Blender -b Art/MainCharacter/main_character_v011_walk.blend --python add_backpack.py -- Game/ParcelRush/ArtSource/main_character-walk-animation_bag.blend
-   ```
-2. Add the uniform clothes:
-   ```
-   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_bag.blend --python add_uniform_outfits.py -- Art/MainCharacter/main_character_v018_orange.blend Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend
-   ```
-3. Add the pickup animation:
-   ```
-   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_outfits.blend --python add_pickup_animation.py -- Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend
-   ```
-4. Export the model for Unity:
-   ```
-   Blender -b Game/ParcelRush/ArtSource/main_character-walk-animation_pickup.blend --python export_presentation_courier_fbx.py -- Game/ParcelRush/Assets/Resources/Models/Courier/ParcelPanicCourier.fbx
-   ```
+| Step | What I did | Code I used |
+|---|---|---|
+| 1 | Added the yellow bag | `add_backpack.py` |
+| 2 | Added the uniform clothes | `add_uniform_outfits.py` |
+| 3 | Made the pickup move: the courier picks up a box and puts it in the bag | `add_pickup_animation.py` |
+| 4 | Made the drop-off move: the courier takes the box out of the bag and puts it on the ground | `add_dropoff_animation.py` |
+| 5 | Saved the courier as an FBX file for Unity | `export_presentation_courier_fbx.py` |
 
 ## What the courier has
 
-- **Backpack:** a yellow box bag with straps. Its lid can open.
-- **Animations:**
-  - **Idle** and **Walk** play again and again.
-  - **Pickup** plays once (2.5 seconds). The courier picks up a box from the ground and puts it in the backpack.
-- **Outfits:** CLASSIC, ORANGE UNIFORM and PURPLE UNIFORM. The purple one uses the colours from `main_character_v017_uniform.blend`.
+- **Bag:** a yellow box bag. The lid opens.
+- **Moves:**
+  - **Idle** (standing) and **Walk** repeat.
+  - **Pickup** (2.5 seconds): the courier picks up a box and puts it in the bag.
+  - **Dropoff** (2.5 seconds): the courier takes the box out of the bag and puts it on the ground.
+- **Clothes:** CLASSIC, ORANGE UNIFORM and PURPLE UNIFORM. The purple colours come from `main_character_v017_uniform.blend`.
 
 ## In the game
 
 - Unity uses `Assets/Resources/Models/Courier/ParcelPanicCourier.fbx`.
-- When Unity loads this file, `Assets/Editor/ParcelPanicCourierImportSetup.cs` sets up the animations for you.
-- **Change outfit:** the OUTFIT button on the main menu, or the C key. The game remembers your choice. (Code: `Assets/Scripts/CourierOutfits.cs`)
-- **Pickup:** walk into the yellow marker. The courier stops for about 2 seconds to pick up the box.
+- `Assets/Editor/ParcelPanicCourierImportSetup.cs` sets up the moves when Unity loads this file.
+- **Change clothes:** press the OUTFIT button on the menu, or the C key. The game remembers it. (Code: `Assets/Scripts/CourierOutfits.cs`)
+- **Pickup:** walk into the yellow marker. The courier stops for 2 seconds and picks up the box.
+- **Drop-off:** walk into the purple marker. The courier stops for 2 seconds and puts the box down. The box stays there until the next delivery.
 
 ## Sounds
 
-`make_game_sounds.py` makes all the music and sound effects. They are made from simple sound waves, so they are ours and free to use.
+I made the music and the sounds with `make_game_sounds.py`. It makes them from simple sound waves, so they are ours and free to use.
 
-To make them again:
-```
-python3 Game/ParcelRush/ArtSource/make_game_sounds.py
-```
+They are in `Assets/Resources/Audio/`:
 
-The files go into `Assets/Resources/Audio/`:
-
-| File | When it plays |
+| File | When you hear it |
 |---|---|
-| `music_loop.wav` | Background music (32 seconds, repeats) |
-| `pickup_pop.wav` | You pick up a parcel |
-| `delivery_ding.wav` | You deliver a parcel |
+| `music_loop.wav` | Music (32 seconds, repeats) |
+| `pickup_pop.wav` | You pick up a box |
+| `delivery_ding.wav` | You deliver a box |
 | `car_horn.wav` | A car hits you |
-| `tick.wav`, `tock.wav` | The last 10 seconds of the timer |
-| `times_up.wav` | Time runs out |
+| `tick.wav`, `tock.wav` | The last 10 seconds |
+| `times_up.wav` | Time is over |
 
 `Assets/Scripts/ParcelPanicAudio.cs` plays them.
 
-**Sound settings:** press the SETTINGS button on the main menu or the pause screen. You can change the music volume and the effects volume, or turn all sound off. The M key also turns sound on and off. The game remembers your settings.
+**Sound settings:** press SETTINGS on the menu or the pause screen. You can change the music and sound volume, or turn all sound off. The M key also turns sound on and off. The game remembers your settings.

@@ -20,18 +20,19 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
     // add 1 to this number when the rules below change, so Unity loads the courier again
     public override uint GetVersion()
     {
-        return 2;
+        return 3;
     }
 
     // Sets each animation to repeat or not, as Unity loads it.
     // (Doing it in OnPreprocessModel below does not work: the list there is empty.)
-    // Idle and Walk repeat. Pickup plays once. The names stay as in Blender ("CourierRig|Walk").
+    // Idle and Walk repeat. Pickup and Dropoff play once. The names stay as in Blender ("CourierRig|Walk").
     private void OnPostprocessAnimation(GameObject root, AnimationClip clip)
     {
         if (assetPath != ModelPath)
             return;
         AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
-        settings.loopTime = clip.name.IndexOf("Pickup", StringComparison.OrdinalIgnoreCase) < 0;
+        settings.loopTime = clip.name.IndexOf("Pickup", StringComparison.OrdinalIgnoreCase) < 0
+                            && clip.name.IndexOf("Dropoff", StringComparison.OrdinalIgnoreCase) < 0;
         AnimationUtility.SetAnimationClipSettings(clip, settings);
     }
 
@@ -60,6 +61,11 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
                 clips[i].name = "Pickup";   // plays once: parcel off the ground and into the backpack
                 loop = false;
             }
+            else if (name.IndexOf("Dropoff", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                clips[i].name = "Dropoff";  // plays once: parcel out of the backpack and onto the ground
+                loop = false;
+            }
             clips[i].loopTime = loop;
         }
         importer.clipAnimations = clips;
@@ -85,7 +91,8 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
         if (existing != null)
         {
-            AddPickupState(existing, clips);
+            AddPlayOnceState(existing, clips, "Pickup", new Vector3(390f, 200f));
+            AddPlayOnceState(existing, clips, "Dropoff", new Vector3(390f, 300f));
             return;
         }
         AnimationClip idleClip = clips.FirstOrDefault(clip => clip.name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0);
@@ -116,42 +123,44 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         stopWalking.AddCondition(AnimatorConditionMode.IfNot, 0f, "Moving");
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
-        AddPickupState(controller, clips);
+        AddPlayOnceState(controller, clips, "Pickup", new Vector3(390f, 200f));
+        AddPlayOnceState(controller, clips, "Dropoff", new Vector3(390f, 300f));
     }
 
-    // Adds the Pickup animation to the animator. The "Pickup" trigger plays it once, then the courier goes back to Idle.
+    // Adds an animation that plays once (Pickup or Dropoff) to the animator.
+    // A trigger with the same name plays it, then the courier goes back to Idle.
     // It also works on an animator that already exists, so you don't need to make a new one.
-    private static void AddPickupState(AnimatorController controller, AnimationClip[] clips)
+    private static void AddPlayOnceState(AnimatorController controller, AnimationClip[] clips, string name, Vector3 position)
     {
-        AnimationClip pickupClip = clips.FirstOrDefault(clip => clip.name.IndexOf("Pickup", StringComparison.OrdinalIgnoreCase) >= 0);
+        AnimationClip clip = clips.FirstOrDefault(c => c.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
         AnimatorStateMachine stateMachine = controller.layers[0].stateMachine;
         AnimatorState idleState = stateMachine.states.Select(child => child.state).FirstOrDefault(state => state.name == "Idle");
-        if (pickupClip == null || idleState == null)
+        if (clip == null || idleState == null)
             return;
-        AnimatorState pickupState = stateMachine.states.Select(child => child.state).FirstOrDefault(state => state.name == "Pickup");
-        if (pickupState != null)
+        AnimatorState state = stateMachine.states.Select(child => child.state).FirstOrDefault(s => s.name == name);
+        if (state != null)
         {
-            if (pickupState.motion != pickupClip)
+            if (state.motion != clip)
             {
-                pickupState.motion = pickupClip;
+                state.motion = clip;
                 EditorUtility.SetDirty(controller);
                 AssetDatabase.SaveAssets();
             }
             return;
         }
-        if (!controller.parameters.Any(parameter => parameter.name == "Pickup"))
-            controller.AddParameter("Pickup", AnimatorControllerParameterType.Trigger);
-        pickupState = stateMachine.AddState("Pickup", new Vector3(390f, 200f));
-        pickupState.motion = pickupClip;
-        AnimatorStateTransition startPickup = stateMachine.AddAnyStateTransition(pickupState);
-        startPickup.hasExitTime = false;
-        startPickup.duration = 0.12f;
-        startPickup.canTransitionToSelf = false;
-        startPickup.AddCondition(AnimatorConditionMode.If, 0f, "Pickup");
-        AnimatorStateTransition endPickup = pickupState.AddTransition(idleState);
-        endPickup.hasExitTime = true;
-        endPickup.exitTime = 0.94f;
-        endPickup.duration = 0.15f;
+        if (!controller.parameters.Any(parameter => parameter.name == name))
+            controller.AddParameter(name, AnimatorControllerParameterType.Trigger);
+        state = stateMachine.AddState(name, position);
+        state.motion = clip;
+        AnimatorStateTransition start = stateMachine.AddAnyStateTransition(state);
+        start.hasExitTime = false;
+        start.duration = 0.12f;
+        start.canTransitionToSelf = false;
+        start.AddCondition(AnimatorConditionMode.If, 0f, name);
+        AnimatorStateTransition end = state.AddTransition(idleState);
+        end.hasExitTime = true;
+        end.exitTime = 0.94f;
+        end.duration = 0.15f;
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
     }

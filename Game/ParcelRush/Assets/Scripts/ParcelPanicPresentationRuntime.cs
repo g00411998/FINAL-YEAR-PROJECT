@@ -47,7 +47,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     }
 
     private const string BestScoreKey = "ParcelPanic.Presentation.BestScore";
-    private const int CoinsPerDelivery = 50;   // spend them in the OUTFIT SHOP
+    private const int CoinsPerDelivery = 50;
     private static readonly Color ShopColor = new Color(0.90f, 0.42f, 0.12f);
     private static readonly Color SettingsColor = new Color(0.11f, 0.56f, 0.48f);
     private static readonly Vector3[] PickupPositions =
@@ -82,6 +82,9 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private ThirdPersonCourierController courierController;
     private ThirdPersonCamera orbitCamera;
     private Transform courier;
+    private CharacterController courierBody;
+    private Vector3 courierStartPosition;
+    private Quaternion courierStartRotation;
     private Animator courierAnimator;
     private CourierOutfits courierOutfits;
     private GameObject parcelVisual;
@@ -92,6 +95,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private TMP_Text objectiveLabel;
     private TMP_Text abilityLabel;
     private TMP_Text toastLabel;
+    private GameObject toastCard;
     private Image timerImage;
     private Camera minimapCamera;
     private RenderTexture minimapTexture;
@@ -114,6 +118,9 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private TMP_Text[] shopButtonLabels;
     private int roundCoins;
     private TMP_Text resultsBody;
+    private TMP_Text pauseBody;
+    private Image[] resultStars;
+    private Sprite starSprite;
     private RoundState state = RoundState.Menu;
     private float timeRemaining = 120f;
     private float boostRemaining;
@@ -131,11 +138,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private bool hasParcel;
     private float pickupClipLength;
     private float dropoffClipLength;
-    private bool courierBusy;          // true while the Pickup or Dropoff animation plays
+    private bool courierBusy;
     private float courierLockedUntil;
     private Vector3 courierFacePoint;
-    private SkinnedMeshRenderer courierParcel;   // the box that the animations move
-    private GameObject deliveredParcel;          // the last box the courier put on the ground
+    private SkinnedMeshRenderer courierParcel;
+    private GameObject deliveredParcel;
     private bool dropBoxPending;
     private float dropBoxAt;
     private bool orderTransitionPending;
@@ -152,7 +159,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         if (SceneManager.GetActiveScene().name != "ParcelPanic_Presentation")
             return;
-        if (FindObjectOfType<ParcelPanicPresentationRuntime>(true) != null)
+        if (FindAnyObjectByType<ParcelPanicPresentationRuntime>(FindObjectsInactive.Include) != null)
             return;
         new GameObject("Parcel Panic Presentation Runtime").AddComponent<ParcelPanicPresentationRuntime>();
     }
@@ -165,19 +172,22 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             return;
         }
         Instance = this;
-        sound = gameObject.AddComponent<ParcelPanicAudio>();   // music starts straight away
+        sound = gameObject.AddComponent<ParcelPanicAudio>();
     }
 
     private void Start()
     {
         timeRemaining = 120f;
         bestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
-        pickupPoint = FindObjectOfType<PickupPointTrigger>(true);
-        deliveryPoint = FindObjectOfType<DeliveryPointTrigger>(true);
+        pickupPoint = FindAnyObjectByType<PickupPointTrigger>(FindObjectsInactive.Include);
+        deliveryPoint = FindAnyObjectByType<DeliveryPointTrigger>(FindObjectsInactive.Include);
         GameObject playerObject = GameObject.FindWithTag("Player");
         if (playerObject != null)
         {
             courier = playerObject.transform;
+            courierBody = playerObject.GetComponent<CharacterController>();
+            courierStartPosition = courier.position;
+            courierStartRotation = courier.rotation;
             courierController = playerObject.GetComponent<ThirdPersonCourierController>();
             parcelVisual = pickupPoint != null ? pickupPoint.parcelVisual : null;
         }
@@ -185,7 +195,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         if (mainCamera != null)
             orbitCamera = mainCamera.GetComponent<ThirdPersonCamera>();
         if (orbitCamera == null)
-            orbitCamera = FindObjectOfType<ThirdPersonCamera>(true);
+            orbitCamera = FindAnyObjectByType<ThirdPersonCamera>(FindObjectsInactive.Include);
         if (orbitCamera != null && courier != null && orbitCamera.target == null)
             orbitCamera.target = courier;
         SetupCourierVisual();
@@ -217,7 +227,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         SetCursor(true);
         DriftClouds(Time.unscaledDeltaTime);
         timeRemaining = Mathf.Max(0f, timeRemaining - Time.deltaTime);
-        // tick-tock in the last 10 seconds, each time the timer shows a new second
         int shownSecond = Mathf.CeilToInt(timeRemaining);
         if (shownSecond != lastShownSecond)
         {
@@ -260,8 +269,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             FinishRound("TIME'S UP");
             return;
         }
-        if (toastLabel != null && Time.unscaledTime >= toastUntil)
-            toastLabel.gameObject.SetActive(false);
+        if (toastCard != null && Time.unscaledTime >= toastUntil)
+            toastCard.SetActive(false);
         UpdateHud();
     }
 
@@ -294,6 +303,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
                 if (texture != null)
                     Destroy(texture);
             }
+            if (starSprite != null)
+            {
+                Texture2D texture = starSprite.texture;
+                Destroy(starSprite);
+                if (texture != null)
+                    Destroy(texture);
+            }
         }
     }
 
@@ -311,10 +327,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         UpdateHud();
     }
 
-    // The courier stops and plays a hands animation:
-    //   Pickup  - picks up the parcel and puts it in the backpack
-    //   Dropoff - takes the parcel out of the backpack and puts it on the ground
-    // The player can walk again just before the animation ends.
     private void PlayCourierAnimation(string trigger, float clipLength, Vector3 markerSpot)
     {
         if (courierAnimator == null || courierController == null || clipLength <= 0f)
@@ -329,11 +341,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void UpdateCourierAnimation()
     {
-        // turn to face the marker, so the parcel is picked up where the marker was
         Vector3 toParcel = courierFacePoint - courier.position;
         toParcel.y = 0f;
         if (toParcel.sqrMagnitude > 0.01f)
             courier.rotation = Quaternion.RotateTowards(courier.rotation, Quaternion.LookRotation(toParcel), 540f * Time.deltaTime);
+        // fall while the controller is off
+        if (courierBody != null && courierBody.enabled)
+            courierBody.Move(Vector3.down * 6f * Time.deltaTime);
         if (dropBoxPending && Time.time >= dropBoxAt)
         {
             dropBoxPending = false;
@@ -360,8 +374,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         }
     }
 
-    // In the Dropoff animation (made in Blender) the box sits still on the ground
-    // from frame 45 to frame 47 of 60. Then the courier's own box goes back into the bag.
+    // the box touches the ground at frame 45 of the Dropoff animation
     private const float DropoffBoxDown = 45f / 59f;
 
     private void PlayDropoffAnimation(Vector3 markerSpot)
@@ -371,14 +384,12 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         dropBoxAt = Time.time + dropoffClipLength * DropoffBoxDown;
     }
 
-    // Puts a copy of the courier's box on the ground, at the same place as in the animation.
-    // It stays there until the next delivery.
     private void LeaveParcelOnGround()
     {
         RemoveDeliveredParcel();
         Mesh mesh = new Mesh();
         mesh.name = "Delivered Parcel";
-        courierParcel.BakeMesh(mesh, true);   // the box shape, where it is right now
+        courierParcel.BakeMesh(mesh, true);
         deliveredParcel = new GameObject("Delivered Parcel");
         deliveredParcel.transform.SetPositionAndRotation(courierParcel.transform.position, courierParcel.transform.rotation);
         deliveredParcel.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -496,6 +507,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private void StartRound()
     {
         ResetRoundData();
+        MoveCourierToStart();
         BeginOrder(0);
         state = RoundState.Playing;
         SetControlsEnabled(true);
@@ -506,11 +518,24 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         UpdateHud();
     }
 
+    private void MoveCourierToStart()
+    {
+        if (courier == null)
+            return;
+        if (courierBody != null)
+            courierBody.enabled = false;   // the body must be off, or it puts the courier back
+        courier.SetPositionAndRotation(courierStartPosition, courierStartRotation);
+        if (courierBody != null)
+            courierBody.enabled = true;
+    }
+
     private void PauseRound()
     {
         if (state != RoundState.Playing)
             return;
         state = RoundState.Paused;
+        if (pauseBody != null)
+            pauseBody.text = PauseText();
         Time.timeScale = 0f;
         sound.SetMusicQuiet(true);
         SetControlsEnabled(false);
@@ -542,10 +567,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             PlayerPrefs.Save();
         }
         int stars = deliveries >= 4 && timeRemaining >= 25f ? 3 : deliveries >= 2 ? 2 : deliveries >= 1 ? 1 : 0;
-        string starText = new string('★', stars) + new string('☆', 3 - stars);
+        // pictures, because the font has no star letter
+        if (resultStars != null)
+            for (int i = 0; i < resultStars.Length; i++)
+                resultStars[i].color = i < stars ? new Color(1f, 0.79f, 0.19f) : new Color(1f, 1f, 1f, 0.18f);
         if (resultsBody != null)
         {
-            resultsBody.text = starText + "\nSCORE  " + score.ToString("0000") + "\nDELIVERIES  " + deliveries + "    BEST COMBO  x" + bestCombo + "\nLOCAL BEST  " + bestScore
+            resultsBody.text = "SCORE  " + score.ToString("0000") + "\nDELIVERIES  " + deliveries + "    BEST COMBO  x" + bestCombo + "\nLOCAL BEST  " + bestScore
                                + "\nCOINS  +" + roundCoins + "    YOU HAVE  " + CourierOutfits.Coins;
         }
         TMP_Text titleText = resultsOverlay != null ? resultsOverlay.GetComponentInChildren<TMP_Text>() : null;
@@ -595,7 +623,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     {
         if (courierController != null)
         {
-            courierController.enabled = enabled && !courierBusy;   // stays still until the pickup or drop-off is done
+            courierController.enabled = enabled && !courierBusy;
             courierController.SetBoostActive(enabled && boostRemaining > 0f);
         }
         if (orbitCamera != null)
@@ -647,8 +675,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         }
         courierAnimator.applyRootMotion = false;
 
-        // With the Pickup animation the parcel goes into the backpack,
-        // so the old box on the courier's back (ParcelBackpack) is hidden
+        // the Pickup animation puts the parcel in the backpack, so the old back box is not needed
         if (controller != null)
             foreach (AnimationClip clip in controller.animationClips)
             {
@@ -665,7 +692,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             if (pickupPoint != null)
                 pickupPoint.parcelVisual = null;
         }
-        // the parcel moves far from the bag in the pickup and drop-off: this stops it from disappearing
+        // stops the parcel from disappearing when it moves far from the bag
         foreach (SkinnedMeshRenderer skinned in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             if (skinned.name == "Parcel")
             {
@@ -695,7 +722,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = new Color(0.68f, 0.82f, 0.92f);
         RenderSettings.fogDensity = 0.0018f;
-        Light[] lights = FindObjectsOfType<Light>(true);
+        Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Include);
         for (int i = 0; i < lights.Length; i++)
         {
             if (lights[i].type != LightType.Directional)
@@ -767,7 +794,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void RepairRoadJunctions()
     {
-        Renderer[] renderers = FindObjectsOfType<Renderer>(true);
+        Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include);
         List<RoadSegment> segments = new List<RoadSegment>();
         Dictionary<Vector2Int, RoadPatch> patches = new Dictionary<Vector2Int, RoadPatch>();
         for (int i = 0; i < renderers.Length; i++)
@@ -943,6 +970,9 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             BoxCollider box = pad.GetComponent<BoxCollider>();
             box.isTrigger = true;
+            // taller touch box: the thin pad is below the courier's body
+            box.center = new Vector3(0f, 4f, 0f);
+            box.size = new Vector3(1f, 9f, 1f);
             Rigidbody body = pad.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
@@ -952,11 +982,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void BuildInterface()
     {
-        Canvas[] oldCanvases = FindObjectsOfType<Canvas>(true);
+        Canvas[] oldCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include);
         for (int i = 0; i < oldCanvases.Length; i++)
             if (oldCanvases[i].renderMode != RenderMode.WorldSpace)
                 oldCanvases[i].enabled = false;
-        EventSystem eventSystem = FindObjectOfType<EventSystem>(true);
+        EventSystem eventSystem = FindAnyObjectByType<EventSystem>(FindObjectsInactive.Include);
         if (eventSystem == null)
         {
             GameObject eventObject = new GameObject("Presentation Event System", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -982,10 +1012,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             "PARCEL PANIC",
             MenuText(),
             "START GAME", StartRound, "HOW TO PLAY", ShowHelp, 560f, out menuBody);
-        // OUTFIT SHOP button just under the main menu: buy and wear outfits with coins
         Transform menuCard = menuOverlay.transform.Find("PARCEL PANIC Panel");
         CreateButton("OUTFIT SHOP", menuCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), ShopColor, ShowShop);
-        // SETTINGS button under it: music volume, effects volume, sound on/off
         CreateButton("SETTINGS", menuCard, new Vector2(0.23f, -0.31f), new Vector2(0.77f, -0.19f), SettingsColor, () => ShowSettings(menuOverlay));
         helpOverlay = CreateOverlay(
             "HOW TO PLAY",
@@ -993,11 +1021,21 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             "BACK", ShowMenu, "START GAME", StartRound, 660f, out _);
         pauseOverlay = CreateOverlay(
             "PAUSED",
-            "Take a breath. Your timer and traffic are stopped.\n\nDeliveries  " + deliveries + "    Score  " + score.ToString("0000"),
-            "RESUME", ResumeRound, "RESTART", StartRound, 500f, out _);
+            PauseText(),
+            "RESUME", ResumeRound, "RESTART", StartRound, 500f, out pauseBody);
         resultsOverlay = CreateOverlay(
             "ROUND COMPLETE",
             "", "PLAY AGAIN", StartRound, "MAIN MENU", ShowMenu, 500f, out resultsBody);
+        Transform resultsCard = resultsOverlay.transform.Find("ROUND COMPLETE Panel");
+        starSprite = CreateStarSprite(128);
+        resultStars = new Image[3];
+        for (int i = 0; i < resultStars.Length; i++)
+        {
+            float x = 0.37f + i * 0.09f;
+            resultStars[i] = StretchedImage("Star " + (i + 1), resultsCard, new Vector2(x, 0.645f), new Vector2(x + 0.08f, 0.765f), Color.white);
+            resultStars[i].sprite = starSprite;
+            resultStars[i].preserveAspect = true;
+        }
         Transform pauseCard = pauseOverlay.transform.Find("PAUSED Panel");
         CreateButton("SETTINGS", pauseCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), SettingsColor, () => ShowSettings(pauseOverlay));
         BuildSettings();
@@ -1018,8 +1056,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         objectiveLabel = CreateLabel("PICK UP THE PARCEL", objectiveCard, new Vector2(0.06f, 0.1f), new Vector2(0.94f, 0.9f), 22f, TextAlignmentOptions.Left, Color.white);
         RectTransform abilityCard = CreateCard("Ability Card", parent, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 22f), new Vector2(420f, 60f), new Vector2(1f, 0f));
         abilityLabel = CreateLabel("TURBO 1  •  E     TRAFFIC STOP  •  F", abilityCard, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f), 16f, TextAlignmentOptions.Center, Color.white);
-        toastLabel = CreateLabel("", parent, new Vector2(0.24f, 0.71f), new Vector2(0.76f, 0.79f), 27f, TextAlignmentOptions.Center, Color.white);
-        toastLabel.gameObject.SetActive(false);
+        RectTransform toastRect = CreateCard("Toast Card", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -226f), new Vector2(900f, 64f), new Vector2(0.5f, 1f));
+        toastCard = toastRect.gameObject;
+        toastLabel = CreateLabel("", toastRect, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f), 26f, TextAlignmentOptions.Center, Color.white);
+        toastLabel.fontStyle = FontStyles.Bold;
+        toastCard.SetActive(false);
         CreateLabel("WASD MOVE   •   MOUSE CAMERA   •   SHIFT SPRINT   •   SPACE JUMP   •   C OUTFIT   •   M SOUND ON/OFF", parent, new Vector2(0.18f, 0.015f), new Vector2(0.82f, 0.065f), 16f, TextAlignmentOptions.Center, new Color(0.88f, 0.93f, 1f));
         CreateMinimap(parent);
     }
@@ -1115,6 +1156,43 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
                 Vector2 point = new Vector2(x + 0.5f, y + 0.5f);
                 bool inside = Cross(left - point, tip - point) <= 0f && Cross(tip - point, right - point) <= 0f && Cross(right - point, left - point) <= 0f;
                 pixels[y * resolution + x] = inside ? Color.white : new Color(1f, 1f, 1f, 0f);
+            }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0f, 0f, resolution, resolution), new Vector2(0.5f, 0.5f), resolution);
+    }
+
+    private static Sprite CreateStarSprite(int resolution)
+    {
+        Texture2D texture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, false);
+        texture.name = "Parcel Panic Star UI";
+        texture.filterMode = FilterMode.Bilinear;
+        Vector2[] corners = new Vector2[10];
+        Vector2 centre = new Vector2(resolution * 0.5f, resolution * 0.47f);
+        for (int i = 0; i < corners.Length; i++)
+        {
+            float angle = (90f + i * 36f) * Mathf.Deg2Rad;
+            float radius = resolution * (i % 2 == 0 ? 0.49f : 0.20f);
+            corners[i] = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+        }
+        Color[] pixels = new Color[resolution * resolution];
+        for (int y = 0; y < resolution; y++)
+            for (int x = 0; x < resolution; x++)
+            {
+                // 4 samples in each pixel, for soft edges
+                int inside = 0;
+                for (int sample = 0; sample < 4; sample++)
+                {
+                    Vector2 point = new Vector2(x + 0.25f + (sample % 2) * 0.5f, y + 0.25f + (sample / 2) * 0.5f);
+                    bool hit = false;
+                    for (int i = 0, j = corners.Length - 1; i < corners.Length; j = i++)
+                        if ((corners[i].y > point.y) != (corners[j].y > point.y)
+                            && point.x < (corners[j].x - corners[i].x) * (point.y - corners[i].y) / (corners[j].y - corners[i].y) + corners[i].x)
+                            hit = !hit;
+                    if (hit)
+                        inside++;
+                }
+                pixels[y * resolution + x] = new Color(1f, 1f, 1f, inside / 4f);
             }
         texture.SetPixels(pixels);
         texture.Apply();
@@ -1235,6 +1313,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         for (int i = 0; i < overlays.Length; i++)
             if (overlays[i] != null)
                 overlays[i].SetActive(overlays[i] == selected);
+        if (selected != null && toastCard != null)
+            toastCard.SetActive(false);
     }
 
     private void ShowMenu()
@@ -1253,12 +1333,16 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         return "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000") + "     COINS  " + CourierOutfits.Coins;
     }
 
+    private string PauseText()
+    {
+        return "Take a breath. Your timer and traffic are stopped.\n\nDeliveries  " + deliveries + "    Score  " + score.ToString("0000");
+    }
+
     private void ShowHelp()
     {
         ShowOverlay(helpOverlay);
     }
 
-    // C key in game: puts on the next outfit you own
     private void ChangeOutfit()
     {
         if (courierOutfits == null)
@@ -1268,7 +1352,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         ShowToast(outfit == before ? "BUY MORE OUTFITS IN THE OUTFIT SHOP" : "OUTFIT  •  " + outfit, new Color(1f, 0.62f, 0.25f));
     }
 
-    // OUTFIT SHOP: one row for each outfit, with its price and a BUY / WEAR button
     private void BuildShop()
     {
         shopOverlay = CreateOverlay("OUTFIT SHOP", "", "BACK", ShowMenu, null, null, 620f, out TMP_Text body);
@@ -1298,7 +1381,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         ShowOverlay(shopOverlay);
     }
 
-    // a click on BUY or WEAR
     private void ShopButton(int index)
     {
         if (courierOutfits == null)
@@ -1321,7 +1403,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         RefreshShop();
     }
 
-    // shows your coins, and on each button: WEARING, WEAR or BUY
     private void RefreshShop()
     {
         if (shopCoinsLabel != null)
@@ -1352,7 +1433,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         button.targetGraphic.CrossFadeColor(color, 0f, true, true);   // show the new colour straight away
     }
 
-    // M key: sound on / off (the same as the button in Settings)
     private void ToggleMute()
     {
         bool muted = sound.ToggleMute();
@@ -1367,7 +1447,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         return sound.Muted ? "SOUND:  OFF" : "SOUND:  ON";
     }
 
-    // returnTo: the screen that opened Settings (main menu or pause). BACK goes back to it.
     private void ShowSettings(GameObject returnTo)
     {
         settingsReturn = returnTo;
@@ -1382,7 +1461,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         ShowOverlay(settingsReturn != null ? settingsReturn : menuOverlay);
     }
 
-    // Settings screen: a slider for the music, a slider for the sound effects, and sound on/off
     private void BuildSettings()
     {
         settingsOverlay = CreateOverlay("SETTINGS", "", "BACK", CloseSettings, null, null, 560f, out TMP_Text body);
@@ -1410,7 +1488,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         return Mathf.RoundToInt(value * 100f) + "%";
     }
 
-    // a UI slider from 0 to 1: dark track, orange fill, round white handle
     private Slider CreateSlider(Transform parent, Vector2 anchorMin, Vector2 anchorMax, float value, Action<float> onChange)
     {
         GameObject sliderObject = new GameObject("Slider", typeof(RectTransform), typeof(Slider));
@@ -1432,7 +1509,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         Image handle = StretchedImage("Handle", handleArea, Vector2.zero, Vector2.one, Color.white);
         handle.sprite = circularSprite;
         handle.preserveAspect = true;
-        handle.raycastTarget = true;   // the handle can be dragged
+        handle.raycastTarget = true;
         handle.rectTransform.sizeDelta = new Vector2(handleSize, 0f);
 
         Slider slider = sliderObject.GetComponent<Slider>();
@@ -1468,7 +1545,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
             return;
         toastLabel.text = message;
         toastLabel.color = color;
-        toastLabel.gameObject.SetActive(true);
+        toastCard.SetActive(true);
         toastUntil = Time.unscaledTime + 2.25f;
     }
 

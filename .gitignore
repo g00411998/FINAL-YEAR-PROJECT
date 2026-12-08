@@ -30,4 +30,5 @@ Thumbs.db
 # Local builds
 Build/
 Builds/
+Game/MacGame/*.app/
 

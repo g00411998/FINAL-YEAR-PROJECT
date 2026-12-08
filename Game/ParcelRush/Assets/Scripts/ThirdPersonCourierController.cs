@@ -40,6 +40,12 @@ public class ThirdPersonCourierController : MonoBehaviour
         characterController = GetComponent<CharacterController>();
     }
 
+    // no leftover jump after the game turns this script back on
+    private void OnEnable()
+    {
+        verticalVelocity = 0f;
+    }
+
     private void Update()
     {
         bool grounded = characterController.isGrounded;

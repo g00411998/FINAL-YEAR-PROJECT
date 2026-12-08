@@ -1,24 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Changes the courier's clothes.
-///
-/// ParcelPanicCourier.fbx has two sets of clothes on the same skeleton:
-///   classic - the pink jacket the courier always had (Jacket, Cap, Trousers, Shoe_Uppers ...)
-///   uniform - the delivery uniform. Every part is named "Uniform_..."
-///             (made from Art/MainCharacter/main_character_v018_orange.blend by add_uniform_outfits.py)
-/// "ORANGE UNIFORM" shows the uniform in its own colours. "PURPLE UNIFORM" shows the same uniform
-/// with the colours from main_character_v017_uniform.blend.
-/// Parts that every outfit has (face, hair, hands, socks, t-shirt, backpack) never change.
-///
-/// To add a new colour: copy the PURPLE UNIFORM part below, give it a new name, a price and
-/// change the colours (material name -> the Base Color numbers from Blender).
-///
-/// Shop: each outfit has a price in coins. You get coins for each delivery and buy outfits
-/// in the OUTFIT SHOP on the main menu. CLASSIC is free.
-/// The game remembers your coins, the outfits you bought and the one you wear.
-/// </summary>
+// Changes the courier's clothes. Outfits are bought with coins in the OUTFIT SHOP.
 public class CourierOutfits : MonoBehaviour
 {
     public const string SavedOutfitKey = "ParcelPanic.Presentation.Outfit";
@@ -29,7 +12,7 @@ public class CourierOutfits : MonoBehaviour
     private sealed class Outfit
     {
         public string Name;
-        public int Price;   // in coins
+        public int Price;
         public bool UsesUniform;
         public Dictionary<string, Color> Colours;
     }
@@ -43,7 +26,6 @@ public class CourierOutfits : MonoBehaviour
             Name = "PURPLE UNIFORM",
             Price = 200,
             UsesUniform = true,
-            // from main_character_v017_uniform.blend
             Colours = new Dictionary<string, Color>
             {
                 { "Jacket_Main", new Color(0.27f, 0.05f, 0.78f) },
@@ -102,7 +84,6 @@ public class CourierOutfits : MonoBehaviour
         Apply(saved >= 0 && saved < Count && Owns(saved) ? saved : 0);
     }
 
-    /// <summary>Buys an outfit with coins and puts it on. Returns false if you don't have enough coins.</summary>
     public bool Buy(int index)
     {
         if (!Owns(index))
@@ -116,7 +97,6 @@ public class CourierOutfits : MonoBehaviour
         return true;
     }
 
-    /// <summary>Puts on an outfit you own and remembers it.</summary>
     public void Wear(int index)
     {
         if (index < 0 || index >= Count || !Owns(index))
@@ -126,7 +106,6 @@ public class CourierOutfits : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    /// <summary>Puts on the next outfit you own (C key) and returns its name.</summary>
     public string Next()
     {
         for (int step = 1; step < Count; step++)
@@ -143,7 +122,6 @@ public class CourierOutfits : MonoBehaviour
 
     private void Apply(int index)
     {
-        // an older model with no uniform only has the classic outfit
         if (uniformParts.Count == 0)
         {
             Current = 0;

@@ -1,9 +1,6 @@
 using UnityEngine;
 
-// Plays the music and sound effects in the Presentation scene.
-// ParcelPanicPresentationRuntime adds it and tells it when to play each sound.
-// The sound files are in Assets/Resources/Audio (made by ArtSource/make_game_sounds.py).
-// The sound settings (music volume, effects volume, sound on/off) are saved for next time.
+// Plays the music and sound effects, and saves the sound settings.
 public class ParcelPanicAudio : MonoBehaviour
 {
     private const string MusicVolumeKey = "ParcelPanic.MusicVolume";
@@ -24,9 +21,9 @@ public class ParcelPanicAudio : MonoBehaviour
     private bool tickNext = true;
     private float nextPreviewAt;
 
-    public float MusicVolume { get; private set; }     // 0 to 1: the MUSIC slider in Settings
-    public float EffectsVolume { get; private set; }   // 0 to 1: the EFFECTS slider in Settings
-    public bool Muted { get; private set; }            // M key, or the button in Settings
+    public float MusicVolume { get; private set; }
+    public float EffectsVolume { get; private set; }
+    public bool Muted { get; private set; }
 
     private void Awake()
     {
@@ -52,7 +49,7 @@ public class ParcelPanicAudio : MonoBehaviour
         AudioSource source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.loop = loop;
-        source.spatialBlend = 0f;   // 2D: same volume wherever the camera is
+        source.spatialBlend = 0f;
         return source;
     }
 
@@ -93,7 +90,6 @@ public class ParcelPanicAudio : MonoBehaviour
         return Muted;
     }
 
-    // save the settings on the computer (when the Settings screen closes)
     public void SaveSettings()
     {
         PlayerPrefs.Save();
@@ -133,7 +129,6 @@ public class ParcelPanicAudio : MonoBehaviour
         Play(timesUpClip, 0.6f);
     }
 
-    // last 10 seconds of the timer: tick, tock, tick... (louder in the last 5)
     public void PlayTick(bool urgent)
     {
         Play(tickNext ? tickClip : tockClip, urgent ? 0.9f : 0.55f);

@@ -23,9 +23,7 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         return 3;
     }
 
-    // Sets each animation to repeat or not, as Unity loads it.
-    // (Doing it in OnPreprocessModel below does not work: the list there is empty.)
-    // Idle and Walk repeat. Pickup and Dropoff play once. The names stay as in Blender ("CourierRig|Walk").
+    // done here because the clip list is empty in OnPreprocessModel
     private void OnPostprocessAnimation(GameObject root, AnimationClip clip)
     {
         if (assetPath != ModelPath)
@@ -58,12 +56,12 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
                 clips[i].name = "Walk";
             else if (name.IndexOf("Pickup", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                clips[i].name = "Pickup";   // plays once: parcel off the ground and into the backpack
+                clips[i].name = "Pickup";
                 loop = false;
             }
             else if (name.IndexOf("Dropoff", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                clips[i].name = "Dropoff";  // plays once: parcel out of the backpack and onto the ground
+                clips[i].name = "Dropoff";
                 loop = false;
             }
             clips[i].loopTime = loop;
@@ -127,9 +125,6 @@ public sealed class ParcelPanicCourierImportSetup : AssetPostprocessor
         AddPlayOnceState(controller, clips, "Dropoff", new Vector3(390f, 300f));
     }
 
-    // Adds an animation that plays once (Pickup or Dropoff) to the animator.
-    // A trigger with the same name plays it, then the courier goes back to Idle.
-    // It also works on an animator that already exists, so you don't need to make a new one.
     private static void AddPlayOnceState(AnimatorController controller, AnimationClip[] clips, string name, Vector3 position)
     {
         AnimationClip clip = clips.FirstOrDefault(c => c.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);

@@ -195,7 +195,7 @@ public static class CreateCompleteParcelPanicScene
         GameObject courier = GameObject.Find("Courier");
         Camera mainCamera = Camera.main;
         if (mainCamera == null)
-            mainCamera = Object.FindFirstObjectByType<Camera>();
+            mainCamera = Object.FindAnyObjectByType<Camera>();
 
         if (ground == null || town == null || courier == null || mainCamera == null)
         {
@@ -246,7 +246,7 @@ public static class CreateCompleteParcelPanicScene
         if (complete != null && completeGroup == null)
             completeGroup = complete.transform.parent.gameObject.AddComponent<CanvasGroup>();
 
-        Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Canvas[] canvases = Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include);
         foreach (Canvas canvas in canvases)
         {
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -379,7 +379,7 @@ public static class CreateCompleteParcelPanicScene
             camera.tag = "MainCamera";
         }
 
-        Light sun = Object.FindFirstObjectByType<Light>();
+        Light sun = Object.FindAnyObjectByType<Light>();
         if (sun != null)
         {
             sun.type = LightType.Directional;
@@ -441,7 +441,7 @@ public static class CreateCompleteParcelPanicScene
 
     private static void EnsureEventSystem()
     {
-        if (Object.FindFirstObjectByType<EventSystem>() != null) return;
+        if (Object.FindAnyObjectByType<EventSystem>() != null) return;
         GameObject eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
     }
 }

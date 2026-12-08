@@ -42,6 +42,15 @@ public class ThirdPersonCamera : MonoBehaviour
             ref positionVelocity,
             positionSmoothTime
         );
+
+        // stay in front of walls
+        Vector3 toCamera = transform.position - focusPoint;
+        if (toCamera.sqrMagnitude > 0.01f
+            && Physics.SphereCast(focusPoint, 0.25f, toCamera.normalized, out RaycastHit hit, toCamera.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            && !hit.transform.IsChildOf(target))
+        {
+            transform.position = focusPoint + toCamera.normalized * Mathf.Max(0.4f, hit.distance);
+        }
         transform.rotation = orbitRotation;
 
         if (Input.GetKeyDown(KeyCode.Escape))

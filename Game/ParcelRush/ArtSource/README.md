@@ -40,7 +40,8 @@ How I made the game model. I used Blender and Python. Each script adds one thing
 
 - Unity uses `Assets/Resources/Models/Courier/ParcelPanicCourier.fbx`.
 - `Assets/Editor/ParcelPanicCourierImportSetup.cs` sets up the moves when Unity loads this file.
-- **Change clothes:** press the OUTFIT button on the menu, or the C key. The game remembers it. (Code: `Assets/Scripts/CourierOutfits.cs`)
+
+- **Outfit shop:** I added coins and a shop. You get 50 coins for each delivery and  You  can buy outfits in the OUTFIT SHOP on the main menu: ORANGE UNIFORM costs 100 coins and PURPLE UNIFORM costs 200. CLASSIC is free. The C key changes between the outfits you have. The game remembers your coins and outfits. (Code: `Assets/Scripts/CourierOutfits.cs` and `Assets/Scripts/ParcelPanicPresentationRuntime.cs`)
 - **Pickup:** walk into the yellow marker. The courier stops for 2 seconds and picks up the box.
 - **Drop-off:** walk into the purple marker. The courier stops for 2 seconds and puts the box down. The box stays there until the next delivery.
 

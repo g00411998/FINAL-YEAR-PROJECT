@@ -12,29 +12,36 @@ using UnityEngine;
 /// with the colours from main_character_v017_uniform.blend.
 /// Parts that every outfit has (face, hair, hands, socks, t-shirt, backpack) never change.
 ///
-/// To add a new colour: copy the PURPLE UNIFORM part below, give it a new name and
+/// To add a new colour: copy the PURPLE UNIFORM part below, give it a new name, a price and
 /// change the colours (material name -> the Base Color numbers from Blender).
-/// The game remembers the chosen outfit for next time.
+///
+/// Shop: each outfit has a price in coins. You get coins for each delivery and buy outfits
+/// in the OUTFIT SHOP on the main menu. CLASSIC is free.
+/// The game remembers your coins, the outfits you bought and the one you wear.
 /// </summary>
 public class CourierOutfits : MonoBehaviour
 {
     public const string SavedOutfitKey = "ParcelPanic.Presentation.Outfit";
+    public const string CoinsKey = "ParcelPanic.Presentation.Coins";
+    public const string OwnedKey = "ParcelPanic.Presentation.OwnedOutfits";   // one bit for each outfit you bought
     private const string UniformPrefix = "Uniform_";
 
     private sealed class Outfit
     {
         public string Name;
+        public int Price;   // in coins
         public bool UsesUniform;
         public Dictionary<string, Color> Colours;
     }
 
     private static readonly Outfit[] Outfits =
     {
-        new Outfit { Name = "CLASSIC", UsesUniform = false },
-        new Outfit { Name = "ORANGE UNIFORM", UsesUniform = true },
+        new Outfit { Name = "CLASSIC", Price = 0, UsesUniform = false },
+        new Outfit { Name = "ORANGE UNIFORM", Price = 100, UsesUniform = true },
         new Outfit
         {
             Name = "PURPLE UNIFORM",
+            Price = 200,
             UsesUniform = true,
             // from main_character_v017_uniform.blend
             Colours = new Dictionary<string, Color>
@@ -62,6 +69,18 @@ public class CourierOutfits : MonoBehaviour
 
     public int Current { get; private set; }
     public string CurrentName => Outfits[Current].Name;
+    public int Count => uniformParts.Count == 0 ? 1 : Outfits.Length;   // an older model only has CLASSIC
+    public string NameOf(int index) => Outfits[index].Name;
+    public int PriceOf(int index) => Outfits[index].Price;
+    public bool Owns(int index) => Outfits[index].Price == 0 || (PlayerPrefs.GetInt(OwnedKey, 0) & (1 << index)) != 0;
+
+    public static int Coins => PlayerPrefs.GetInt(CoinsKey, 0);
+
+    public static void AddCoins(int amount)
+    {
+        PlayerPrefs.SetInt(CoinsKey, Mathf.Max(0, Coins + amount));
+        PlayerPrefs.Save();
+    }
 
     private void Awake()
     {
@@ -79,19 +98,50 @@ public class CourierOutfits : MonoBehaviour
         foreach (Renderer part in renderers)
             if (replacedParts.Contains(part.name))
                 classicParts.Add(part);
-        Apply(PlayerPrefs.GetInt(SavedOutfitKey, 0));
+        int saved = PlayerPrefs.GetInt(SavedOutfitKey, 0);
+        Apply(saved >= 0 && saved < Count && Owns(saved) ? saved : 0);
     }
 
-    /// <summary>Puts on the next outfit, remembers it, and returns its name.</summary>
-    public string Next()
+    /// <summary>Buys an outfit with coins and puts it on. Returns false if you don't have enough coins.</summary>
+    public bool Buy(int index)
     {
-        Apply(Current + 1);
+        if (!Owns(index))
+        {
+            if (Coins < PriceOf(index))
+                return false;
+            PlayerPrefs.SetInt(OwnedKey, PlayerPrefs.GetInt(OwnedKey, 0) | (1 << index));
+            AddCoins(-PriceOf(index));
+        }
+        Wear(index);
+        return true;
+    }
+
+    /// <summary>Puts on an outfit you own and remembers it.</summary>
+    public void Wear(int index)
+    {
+        if (index < 0 || index >= Count || !Owns(index))
+            return;
+        Apply(index);
         PlayerPrefs.SetInt(SavedOutfitKey, Current);
         PlayerPrefs.Save();
+    }
+
+    /// <summary>Puts on the next outfit you own (C key) and returns its name.</summary>
+    public string Next()
+    {
+        for (int step = 1; step < Count; step++)
+        {
+            int index = (Current + step) % Count;
+            if (Owns(index))
+            {
+                Wear(index);
+                break;
+            }
+        }
         return CurrentName;
     }
 
-    public void Apply(int index)
+    private void Apply(int index)
     {
         // an older model with no uniform only has the classic outfit
         if (uniformParts.Count == 0)

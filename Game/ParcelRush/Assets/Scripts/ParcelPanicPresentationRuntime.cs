@@ -47,6 +47,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     }
 
     private const string BestScoreKey = "ParcelPanic.Presentation.BestScore";
+    private const int CoinsPerDelivery = 50;   // spend them in the OUTFIT SHOP
+    private static readonly Color ShopColor = new Color(0.90f, 0.42f, 0.12f);
     private static readonly Color SettingsColor = new Color(0.11f, 0.56f, 0.48f);
     private static readonly Vector3[] PickupPositions =
     {
@@ -106,7 +108,11 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
     private GameObject pauseOverlay;
     private GameObject resultsOverlay;
     private TMP_Text menuBody;
-    private TMP_Text outfitButtonLabel;
+    private GameObject shopOverlay;
+    private TMP_Text shopCoinsLabel;
+    private TMP_Text shopMessageLabel;
+    private TMP_Text[] shopButtonLabels;
+    private int roundCoins;
     private TMP_Text resultsBody;
     private RoundState state = RoundState.Menu;
     private float timeRemaining = 120f;
@@ -416,7 +422,9 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         nextOrderAt = Time.time + 1.6f;
         PlayDropoffAnimation(trigger.transform.position);
         sound.PlayDelivery();
-        ShowToast("DELIVERY COMPLETE  •  +" + earned + "  •  COMBO x" + combo, new Color(0.58f, 0.94f, 0.51f));
+        CourierOutfits.AddCoins(CoinsPerDelivery);
+        roundCoins += CoinsPerDelivery;
+        ShowToast("DELIVERY COMPLETE  •  +" + earned + "  •  COMBO x" + combo + "  •  +" + CoinsPerDelivery + " COINS", new Color(0.58f, 0.94f, 0.51f));
         UpdateHud();
     }
 
@@ -455,6 +463,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         SetTrafficPaused(false);
         StopCourierAnimation();
         RemoveDeliveredParcel();
+        roundCoins = 0;
         hasParcel = false;
         orderTransitionPending = false;
         timeRemaining = 120f;
@@ -536,7 +545,8 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         string starText = new string('★', stars) + new string('☆', 3 - stars);
         if (resultsBody != null)
         {
-            resultsBody.text = starText + "\nSCORE  " + score.ToString("0000") + "\nDELIVERIES  " + deliveries + "    BEST COMBO  x" + bestCombo + "\nLOCAL BEST  " + bestScore;
+            resultsBody.text = starText + "\nSCORE  " + score.ToString("0000") + "\nDELIVERIES  " + deliveries + "    BEST COMBO  x" + bestCombo + "\nLOCAL BEST  " + bestScore
+                               + "\nCOINS  +" + roundCoins + "    YOU HAVE  " + CourierOutfits.Coins;
         }
         TMP_Text titleText = resultsOverlay != null ? resultsOverlay.GetComponentInChildren<TMP_Text>() : null;
         if (titleText != null)
@@ -970,16 +980,16 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         BuildHud(root);
         menuOverlay = CreateOverlay(
             "PARCEL PANIC",
-            "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000"),
+            MenuText(),
             "START GAME", StartRound, "HOW TO PLAY", ShowHelp, 560f, out menuBody);
-        // OUTFIT button just under the main menu: each click puts on the next outfit
+        // OUTFIT SHOP button just under the main menu: buy and wear outfits with coins
         Transform menuCard = menuOverlay.transform.Find("PARCEL PANIC Panel");
-        outfitButtonLabel = CreateButton(OutfitButtonText(), menuCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), new Color(0.90f, 0.42f, 0.12f), ChangeOutfit);
+        CreateButton("OUTFIT SHOP", menuCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), ShopColor, ShowShop);
         // SETTINGS button under it: music volume, effects volume, sound on/off
         CreateButton("SETTINGS", menuCard, new Vector2(0.23f, -0.31f), new Vector2(0.77f, -0.19f), SettingsColor, () => ShowSettings(menuOverlay));
         helpOverlay = CreateOverlay(
             "HOW TO PLAY",
-            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nCHANGE OUTFIT  C  •  or the OUTFIT button on the menu\nPAUSE  ESC     SOUND ON/OFF  M  •  VOLUME IN SETTINGS\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
+            "MOVE  WASD / ARROW KEYS\nCAMERA  MOUSE\nSPRINT  HOLD LEFT SHIFT\nJUMP  SPACE\nTURBO  E  •  use a charge or drive over a cyan pad\nPAUSE TRAFFIC  F  •  short cooldown\nCHANGE OUTFIT  C  •  BUY OUTFITS WITH COINS IN THE SHOP\nPAUSE  ESC     SOUND ON/OFF  M  •  VOLUME IN SETTINGS\n\nYellow means pickup. Purple means delivery. Traffic hits reset your combo.",
             "BACK", ShowMenu, "START GAME", StartRound, 660f, out _);
         pauseOverlay = CreateOverlay(
             "PAUSED",
@@ -991,6 +1001,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         Transform pauseCard = pauseOverlay.transform.Find("PAUSED Panel");
         CreateButton("SETTINGS", pauseCard, new Vector2(0.23f, -0.17f), new Vector2(0.77f, -0.05f), SettingsColor, () => ShowSettings(pauseOverlay));
         BuildSettings();
+        BuildShop();
         ShowOverlay(menuOverlay);
     }
 
@@ -1220,7 +1231,7 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
 
     private void ShowOverlay(GameObject selected)
     {
-        GameObject[] overlays = { menuOverlay, helpOverlay, pauseOverlay, resultsOverlay, settingsOverlay };
+        GameObject[] overlays = { menuOverlay, helpOverlay, pauseOverlay, resultsOverlay, settingsOverlay, shopOverlay };
         for (int i = 0; i < overlays.Length; i++)
             if (overlays[i] != null)
                 overlays[i].SetActive(overlays[i] == selected);
@@ -1233,8 +1244,13 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         sound.SetMusicQuiet(false);
         SetControlsEnabled(false);
         if (menuBody != null)
-            menuBody.text = "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000");
+            menuBody.text = MenuText();
         ShowOverlay(menuOverlay);
+    }
+
+    private string MenuText()
+    {
+        return "A LOW-POLY ARCADE DELIVERY DASH\n\nPick up the yellow parcel, find the purple destination and beat the two-minute timer. Chain fast deliveries for a higher combo.\n\nLOCAL BEST  " + bestScore.ToString("0000") + "     COINS  " + CourierOutfits.Coins;
     }
 
     private void ShowHelp()
@@ -1242,16 +1258,98 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         ShowOverlay(helpOverlay);
     }
 
-    // C key in game, or the OUTFIT button on the main menu
+    // C key in game: puts on the next outfit you own
     private void ChangeOutfit()
     {
         if (courierOutfits == null)
             return;
+        string before = courierOutfits.CurrentName;
         string outfit = courierOutfits.Next();
-        if (outfitButtonLabel != null)
-            outfitButtonLabel.text = OutfitButtonText();
-        if (state == RoundState.Playing)
-            ShowToast("OUTFIT  •  " + outfit, new Color(1f, 0.62f, 0.25f));
+        ShowToast(outfit == before ? "BUY MORE OUTFITS IN THE OUTFIT SHOP" : "OUTFIT  •  " + outfit, new Color(1f, 0.62f, 0.25f));
+    }
+
+    // OUTFIT SHOP: one row for each outfit, with its price and a BUY / WEAR button
+    private void BuildShop()
+    {
+        shopOverlay = CreateOverlay("OUTFIT SHOP", "", "BACK", ShowMenu, null, null, 620f, out TMP_Text body);
+        body.gameObject.SetActive(false);
+        Transform card = shopOverlay.transform.Find("OUTFIT SHOP Panel");
+        shopCoinsLabel = CreateLabel("", card, new Vector2(0.07f, 0.69f), new Vector2(0.93f, 0.78f), 28f, TextAlignmentOptions.Center, new Color(1f, 0.81f, 0.27f));
+        int count = courierOutfits != null ? courierOutfits.Count : 0;
+        shopButtonLabels = new TMP_Text[count];
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            float y = 0.55f - i * 0.12f;
+            TMP_Text nameLabel = CreateLabel(courierOutfits.NameOf(i), card, new Vector2(0.07f, y), new Vector2(0.48f, y + 0.10f), 24f, TextAlignmentOptions.Left, Color.white);
+            nameLabel.fontStyle = FontStyles.Bold;
+            int price = courierOutfits.PriceOf(i);
+            CreateLabel(price == 0 ? "FREE" : price + " COINS", card, new Vector2(0.48f, y), new Vector2(0.66f, y + 0.10f), 22f, TextAlignmentOptions.Center, new Color(1f, 0.81f, 0.27f));
+            shopButtonLabels[i] = CreateButton("", card, new Vector2(0.68f, y + 0.01f), new Vector2(0.93f, y + 0.09f), ShopColor, () => ShopButton(index));
+        }
+        shopMessageLabel = CreateLabel("", card, new Vector2(0.07f, 0.20f), new Vector2(0.93f, 0.27f), 20f, TextAlignmentOptions.Center, new Color(0.93f, 0.95f, 1f));
+    }
+
+    private void ShowShop()
+    {
+        if (shopMessageLabel != null)
+            shopMessageLabel.text = "Each delivery gives " + CoinsPerDelivery + " coins.";
+        RefreshShop();
+        ShowOverlay(shopOverlay);
+    }
+
+    // a click on BUY or WEAR
+    private void ShopButton(int index)
+    {
+        if (courierOutfits == null)
+            return;
+        string name = courierOutfits.NameOf(index);
+        if (courierOutfits.Owns(index))
+        {
+            courierOutfits.Wear(index);
+            shopMessageLabel.text = "YOU ARE WEARING " + name;
+        }
+        else if (courierOutfits.Buy(index))
+        {
+            sound.PlayDelivery();
+            shopMessageLabel.text = "YOU BOUGHT " + name + "!";
+        }
+        else
+        {
+            shopMessageLabel.text = "NOT ENOUGH COINS  •  YOU NEED " + (courierOutfits.PriceOf(index) - CourierOutfits.Coins) + " MORE";
+        }
+        RefreshShop();
+    }
+
+    // shows your coins, and on each button: WEARING, WEAR or BUY
+    private void RefreshShop()
+    {
+        if (shopCoinsLabel != null)
+            shopCoinsLabel.text = "YOUR COINS  " + CourierOutfits.Coins;
+        if (shopButtonLabels == null || courierOutfits == null)
+            return;
+        for (int i = 0; i < shopButtonLabels.Length; i++)
+        {
+            bool wearing = courierOutfits.Current == i;
+            bool owned = courierOutfits.Owns(i);
+            shopButtonLabels[i].text = wearing ? "WEARING" : owned ? "WEAR" : "BUY";
+            SetButtonColor(shopButtonLabels[i], wearing ? new Color(0.55f, 0.60f, 0.72f) : owned ? SettingsColor : ShopColor);
+        }
+    }
+
+    private static void SetButtonColor(TMP_Text label, Color color)
+    {
+        Button button = label.GetComponentInParent<Button>();
+        if (button == null)
+            return;
+        button.targetGraphic.color = color;
+        ColorBlock colors = button.colors;
+        colors.normalColor = color;
+        colors.highlightedColor = Color.Lerp(color, Color.white, 0.22f);
+        colors.pressedColor = Color.Lerp(color, Color.black, 0.2f);
+        colors.selectedColor = colors.highlightedColor;
+        button.colors = colors;
+        button.targetGraphic.CrossFadeColor(color, 0f, true, true);   // show the new colour straight away
     }
 
     // M key: sound on / off (the same as the button in Settings)
@@ -1362,11 +1460,6 @@ public class ParcelPanicPresentationRuntime : MonoBehaviour
         image.color = color;
         image.raycastTarget = false;
         return image;
-    }
-
-    private string OutfitButtonText()
-    {
-        return "OUTFIT:  " + (courierOutfits != null ? courierOutfits.CurrentName : "CLASSIC");
     }
 
     private void ShowToast(string message, Color color)
